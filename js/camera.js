@@ -7,7 +7,7 @@ import { clamp, damp, lerp, wrapAngle } from './util.js';
 const VIEWS = [
   { back: 6, up: 2.3, aim: 1.1, ahead: 5 },
   { back: 8, up: 3.5, aim: 0.9, ahead: 6 },
-  { bonnet: true, up: 1.2, forward: 0.95 },
+  { bonnet: true, up: 1.27, forward: 0.95 },
 ];
 
 export class ChaseCam {

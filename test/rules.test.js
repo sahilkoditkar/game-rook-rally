@@ -165,6 +165,11 @@ test('an old save keeps its credits and parts, but not times on roads that were 
     const second = await import('../js/progress.js?new-save');
     assert.equal(second.save.best[relaid.id].time, 180);
     assert.equal(second.save.best[kept.id].time, 70);
+    // And the next time that road is relaid, they go too.
+    relaid.road++;
+    const third = await import('../js/progress.js?relaid-again');
+    relaid.road--;
+    assert.equal(third.save.best[relaid.id], undefined);
   } finally {
     delete globalThis.localStorage;
   }

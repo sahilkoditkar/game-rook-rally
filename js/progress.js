@@ -66,7 +66,7 @@ export function simulate(track, { levels, pace = 1, onStep } = {}) {
 const KEY = 'rook-rally-save-v2';
 const OLD_KEY = 'rook-rally-save-v1';
 const fresh = () => ({
-  best: {}, // stage id -> { time, medal }
+  best: {}, // stage id -> { time, medal, road }: road as in track.js, 1 if missing
   rallies: {}, // region -> best combined time
   daily: null, // { date, time, medal } for the latest daily only
   credits: 0,
@@ -82,19 +82,19 @@ export const save = load();
 function load() {
   const base = fresh();
   try {
-    const now = globalThis.localStorage?.getItem(KEY);
-    const raw = JSON.parse(now ?? globalThis.localStorage?.getItem(OLD_KEY) ?? 'null');
+    const store = globalThis.localStorage;
+    const raw = JSON.parse(store?.getItem(KEY) ?? store?.getItem(OLD_KEY) ?? 'null');
     if (!raw || typeof raw !== 'object') return base;
     for (const k in base) {
       if (raw[k] == null) continue;
       const nested = base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]);
       base[k] = nested ? { ...base[k], ...raw[k] } : raw[k];
     }
-    // Version 1 is from before the second and third stages were made longer.
-    // Credits and parts carry over; times on roads that have gone do not.
-    if (!now) {
-      for (const s of STAGES) if (s.road) delete base.best[s.id];
-      base.rallies = {};
+    // Times on a road that has since been relaid mean nothing on the new one.
+    for (const { id, region, road = 1 } of STAGES) {
+      if (!base.best[id] || (base.best[id].road ?? 1) === road) continue;
+      delete base.best[id];
+      delete base.rallies[region];
     }
   } catch {
     // Storage can be blocked or damaged; the game still plays, it just forgets.
@@ -129,7 +129,7 @@ export function recordRun(stage, time, par) {
   const gained = medalRank(medal) > medalRank(old?.medal) ? medal : null;
   const entry = { time: pb ? time : old.time, medal: gained ?? old?.medal ?? medal };
   if (stage.daily) save.daily = { date: stage.daily, ...entry };
-  else save.best[stage.id] = entry;
+  else save.best[stage.id] = stage.road ? { ...entry, road: stage.road } : entry;
   persist();
   return { medal, pb, gained, firstMedal: old?.medal ?? null, previous: old?.time ?? null };
 }

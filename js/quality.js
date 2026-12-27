@@ -1,12 +1,16 @@
-// Keeps the frame rate up: lowers resolution, shadows and draw distance when
-// frames take too long, and raises them again when there is headroom.
+// Keeps the frame rate up: lowers resolution, shadows, grass and the finishing
+// touches when frames take too long, and raises them again when there is headroom.
 
-// ratio: most device pixels drawn per CSS pixel. distance: metres to full fog.
+// ratio: most device pixels drawn per CSS pixel. shadow, wide: size of the
+// shadow maps near the car and all round it. samples: edge smoothing. ao, blur:
+// how finely corners are shaded and motion is blurred. view: metres that full
+// trees, plain trees, photographs of trees and undergrowth are drawn to.
+// rings: grass, as [clumps, metres across, blades in each, height].
 export const LEVELS = [
-  { name: 'Low', ratio: 0.8, shadow: 0, distance: 250 },
-  { name: 'Medium', ratio: 1.15, shadow: 1024, distance: 330 },
-  { name: 'High', ratio: 1.5, shadow: 1536, distance: 430 },
-  { name: 'Ultra', ratio: 2, shadow: 2048, distance: 560 },
+  { name: 'Low', ratio: 0.8, shadow: 1024, wide: 0, samples: 0, ao: 0, blur: 0, rays: false, view: { near: 16, mid: 60, far: 420, low: 45 }, rings: [[2400, 42, 4, 1]] },
+  { name: 'Medium', ratio: 1.15, shadow: 1536, wide: 1024, samples: 2, ao: 0, blur: 0, rays: true, view: { near: 30, mid: 90, far: 650, low: 80 }, rings: [[6000, 46, 5, 1], [3000, 120, 4, 1.15]] },
+  { name: 'High', ratio: 1.5, shadow: 2048, wide: 2048, samples: 4, ao: 8, blur: 7, rays: true, view: { near: 42, mid: 135, far: 950, low: 130 }, rings: [[15000, 52, 6, 1], [10000, 150, 5, 1.2]] },
+  { name: 'Ultra', ratio: 2, shadow: 4096, wide: 2048, samples: 4, ao: 12, blur: 10, rays: true, view: { near: 70, mid: 190, far: 1250, low: 180 }, rings: [[30000, 60, 7, 1], [22000, 180, 6, 1.25]] },
 ];
 
 const SLOW = 1 / 48; // average frame longer than this: step down
@@ -32,6 +36,7 @@ export class Quality {
   reset() {
     this.avg = 1 / 60;
     this.good = 0;
+    this.gaps = 0;
     this.wait = 1.5; // let things settle before judging
   }
   go(level) {
@@ -42,7 +47,11 @@ export class Quality {
   }
   /** dt is the real time since the last frame. */
   update(dt) {
-    if (this.mode !== 'auto' || dt > 0.4) return; // a hidden tab is not a slow frame
+    if (this.mode !== 'auto') return;
+    // One long gap is a hidden tab; several in a row is a computer that is struggling.
+    this.gaps = dt > 0.4 ? this.gaps + 1 : 0;
+    if (this.gaps === 1 || this.gaps === 2) return;
+    dt = Math.min(dt, 0.4);
     this.wait -= dt;
     this.avg += (dt - this.avg) * 0.05;
     if (this.wait > 0) return;

@@ -1,4 +1,4 @@
-// Building blocks for low-poly models: coloured primitives that merge into one
+// Building blocks for models: coloured primitives that merge into one
 // geometry with vertex colours.
 
 import * as THREE from '../vendor/three.module.min.js';
@@ -48,6 +48,39 @@ const place = (g, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0 } = {}) => {
 };
 
 export const box = (w, h, d, color, at) => place(paint(new THREE.BoxGeometry(w, h, d), color), at);
+
+/** A box with rounded edges. nx: pieces along its width, so it can be bent. */
+export function rbox(w, h, d, color, at, { r = 0.012, n = 1, nx = 1 } = {}) {
+  const half = [w / 2, h / 2, d / 2];
+  const segs = [nx + 2 * n, 1 + 2 * n, 1 + 2 * n];
+  const round = Math.min(r, ...half);
+  const g = new THREE.BoxGeometry(2, 2, 2, ...segs);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const v = [p.getX(i), p.getY(i), p.getZ(i)];
+    const inner = [0, 0, 0];
+    let long = 0;
+    for (let a = 0; a < 3; a++) {
+      const k = Math.round(((v[a] + 1) / 2) * segs[a]);
+      const flat = half[a] - round;
+      if (k <= n) v[a] = -half[a] + round * (k / n);
+      else if (k >= segs[a] - n) v[a] = half[a] - round * ((segs[a] - k) / n);
+      else v[a] = -flat + 2 * flat * ((k - n) / (segs[a] - 2 * n));
+      inner[a] = Math.max(-flat, Math.min(flat, v[a]));
+      long += (v[a] - inner[a]) ** 2;
+    }
+    const f = long > 0 ? round / Math.sqrt(long) : 0;
+    p.setXYZ(i, ...v.map((c, a) => inner[a] + (c - inner[a]) * f));
+  }
+  return place(paint(g, color), at);
+}
+
+/** A pipe through a list of points. */
+export function tube(points, r, color, { closed = false, sides = 7, steps = points.length * 3, tension = 0.5 } = {}) {
+  const line = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, 'catmullrom', tension);
+  return paint(new THREE.TubeGeometry(line, steps, r, sides, closed), color);
+}
+
 export const cyl = (r0, r1, h, sides, color, at) => place(paint(new THREE.CylinderGeometry(r0, r1, h, sides), color), at);
 export const cone = (r, h, sides, color, at) => place(paint(new THREE.ConeGeometry(r, h, sides), color), at);
 
@@ -100,6 +133,8 @@ export function crease(geo, degrees = 38) {
   const n = p.length / 3;
   const face = new Float32Array(p.length);
   const near = new Map();
+  // A point to the nearest 2 mm, as one whole number: good to 130 m either way.
+  const cell = (v) => Math.round(v * 500) + 65536;
   for (let i = 0; i < n; i += 3) {
     const o = i * 3;
     const [ax, ay, az] = [p[o + 3] - p[o], p[o + 4] - p[o + 1], p[o + 5] - p[o + 2]];
@@ -108,9 +143,10 @@ export function crease(geo, degrees = 38) {
     for (let k = 0; k < 3; k++) {
       face.set(f, o + k * 3);
       const q = o + k * 3;
-      const key = `${Math.round(p[q] * 500)},${Math.round(p[q + 1] * 500)},${Math.round(p[q + 2] * 500)}`;
-      if (!near.has(key)) near.set(key, []);
-      near.get(key).push(i + k);
+      const key = (cell(p[q]) * 131072 + cell(p[q + 1])) * 131072 + cell(p[q + 2]);
+      const group = near.get(key);
+      if (group) group.push(i + k);
+      else near.set(key, [i + k]);
     }
   }
   const limit = Math.cos((degrees * Math.PI) / 180);

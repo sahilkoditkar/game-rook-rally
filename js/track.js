@@ -68,42 +68,44 @@ export const REGION_IDS = Object.keys(REGIONS);
 
 // points: how many corners' worth of road. twist: how far it swings from side
 // to side (radians). sharp: 0 flowing .. 1 tight. hills: height of the land.
+// road: which laying of the road this is, 1 if not said. Raise it when a stage
+// changes shape, so that times and ghosts from the old road are not compared.
 export const STAGES = [
   { id: 'forest-1', region: 'forest', name: 'Fernhollow', seed: 4108, points: 21, twist: 0.8, sharp: 0.2, hills: 0.7, palette: {} },
-  { id: 'forest-2', region: 'forest', name: 'Timberline', seed: 1177, points: 27, twist: 0.98, sharp: 0.45, hills: 1, palette: {
+  { id: 'forest-2', region: 'forest', name: 'Timberline', seed: 1177, points: 53, road: 2, twist: 0.98, sharp: 0.45, hills: 1, palette: {
     skyTop: '#5f7fb8', skyLow: '#ffd9a0', sun: '#ffce86', sunAz: 1.25, sunEl: 0.32, light: 3.1, ambient: 1.1,
     groundA: '#7f8a35', groundB: '#a08b38', leafA: '#b5651d', leafB: '#d3982b', hillA: '#8a6d45', hillB: '#d9ae80', cloud: 0.5 } },
-  { id: 'forest-3', region: 'forest', name: 'Stag Moor', seed: 902, points: 32, twist: 1.12, sharp: 0.7, hills: 1.2, palette: {
+  { id: 'forest-3', region: 'forest', name: 'Stag Moor', seed: 902, points: 64, road: 2, twist: 1.12, sharp: 0.7, hills: 1.2, palette: {
     skyTop: '#93a7ae', skyLow: '#d3dcd8', sun: '#f2f0e2', sunEl: 0.6, light: 1.7, ambient: 1.75, fog: 0.72,
     groundA: '#59763f', groundB: '#6d7d4b', leafA: '#264f3a', leafB: '#3d6b45', hillA: '#839a92', hillB: '#b9c7c3', cloud: 0.9 } },
 
   { id: 'desert-1', region: 'desert', name: 'Dry Fork', seed: 777, points: 21, twist: 0.72, sharp: 0.1, hills: 0.6, palette: {} },
-  { id: 'desert-2', region: 'desert', name: 'Redmesa', seed: 5150, points: 27, twist: 0.95, sharp: 0.4, hills: 0.9, palette: {
+  { id: 'desert-2', region: 'desert', name: 'Redmesa', seed: 5150, points: 53, road: 2, twist: 0.95, sharp: 0.4, hills: 0.9, palette: {
     groundA: '#c9713f', groundB: '#b4552f', rock: '#8f3d22', verge: '#cf8450', road: '#dda070', rut: '#b97a4c', dust: '#d89a6c', hillA: '#a34b2c', hillB: '#dd9d78' } },
-  { id: 'desert-3', region: 'desert', name: 'Scorpion Wash', seed: 3391, points: 32, twist: 1.1, sharp: 0.65, hills: 1.15, palette: {
+  { id: 'desert-3', region: 'desert', name: 'Scorpion Wash', seed: 3391, points: 62, road: 2, twist: 1.1, sharp: 0.65, hills: 1.15, palette: {
     skyTop: '#51549a', skyLow: '#ffb27a', sun: '#ffb36b', sunAz: -1.3, sunEl: 0.24, light: 3.1, ambient: 1.15,
     groundA: '#cf8b5a', groundB: '#b46a4b', hillA: '#8d4f58', hillB: '#e39a78', cloud: 0.35 } },
 
   { id: 'snow-1', region: 'snow', name: 'Whitebarrow', seed: 266, points: 20, twist: 0.76, sharp: 0.15, hills: 0.8, palette: {} },
-  { id: 'snow-2', region: 'snow', name: 'Frostgate', seed: 8420, points: 25, twist: 0.95, sharp: 0.4, hills: 1.1, palette: {
+  { id: 'snow-2', region: 'snow', name: 'Frostgate', seed: 8420, points: 49, road: 2, twist: 0.95, sharp: 0.4, hills: 1.1, palette: {
     skyTop: '#7a8fc0', skyLow: '#fbdcd2', sun: '#ffd2b4', sunAz: -1.1, sunEl: 0.28, light: 2.5, ambient: 1.35,
     groundA: '#f1e9ee', groundB: '#d3d6ea', hillA: '#a7aed0', hillB: '#efd3d2' } },
-  { id: 'snow-3', region: 'snow', name: 'Long Night', seed: 6613, points: 29, twist: 1.08, sharp: 0.6, hills: 1.25, palette: {
+  { id: 'snow-3', region: 'snow', name: 'Long Night', seed: 6613, points: 57, road: 2, twist: 1.08, sharp: 0.6, hills: 1.25, palette: {
     skyTop: '#0c1836', skyLow: '#2f4b74', sun: '#a9c4ff', sunAz: 0.7, sunEl: 0.7, light: 1.35, ambient: 1.15, night: 1,
     groundA: '#aebfdd', groundB: '#93a8cd', verge: '#a5b8d6', road: '#7f93b3', rut: '#64789a', hillA: '#26395e', hillB: '#3a5680', cloud: 0.1 } },
 
   { id: 'coast-1', region: 'coast', name: 'Gull Point', seed: 1420, points: 22, twist: 0.74, sharp: 0.15, hills: 0.6, palette: {} },
-  { id: 'coast-2', region: 'coast', name: 'Saltmarsh', seed: 2718, points: 28, twist: 0.95, sharp: 0.45, hills: 0.8, palette: {
+  { id: 'coast-2', region: 'coast', name: 'Saltmarsh', seed: 2718, points: 55, road: 2, twist: 0.95, sharp: 0.45, hills: 0.8, palette: {
     skyTop: '#6f9fc6', skyLow: '#f6e5c4', sunAz: 1.1, sunEl: 0.42, sun: '#ffe0a8', groundA: '#9aa257', groundB: '#c2ac63', sea: '#3c96a0', seaDeep: '#1f6480' } },
-  { id: 'coast-3', region: 'coast', name: 'Lantern Cliffs', seed: 9035, points: 33, twist: 1.1, sharp: 0.7, hills: 1.3, palette: {
+  { id: 'coast-3', region: 'coast', name: 'Lantern Cliffs', seed: 9035, points: 65, road: 2, twist: 1.1, sharp: 0.7, hills: 1.3, palette: {
     skyTop: '#46508f', skyLow: '#ffb59a', sun: '#ffab78', sunAz: -1.45, sunEl: 0.2, light: 3, ambient: 1.2,
     groundA: '#7f8f4d', groundB: '#a5925a', sea: '#3f6f9c', seaDeep: '#263f70', hillA: '#6b5f86', hillB: '#d79a98' } },
 
   { id: 'peaks-1', region: 'peaks', name: 'Cinder Pass', seed: 311, points: 7, twist: 0.35, sharp: 0.2, hills: 0.8, palette: {} },
-  { id: 'peaks-2', region: 'peaks', name: 'Obsidian Steps', seed: 4242, points: 8, twist: 0.6, sharp: 0.55, hills: 1, palette: {
+  { id: 'peaks-2', region: 'peaks', name: 'Obsidian Steps', seed: 4242, points: 14, road: 2, twist: 0.6, sharp: 0.55, hills: 1, palette: {
     skyTop: '#5d7f9f', skyLow: '#dfe3da', sun: '#fff0d8', sunEl: 0.7, light: 2.8, ambient: 1.4,
     groundA: '#4a4c52', groundB: '#5f6656', rock: '#34343b', hillA: '#5e6a78', hillB: '#a9b4b8', road: '#85807c', rut: '#66615e' } },
-  { id: 'peaks-3', region: 'peaks', name: 'The Caldera', seed: 1883, points: 8, twist: 0.95, sharp: 0.85, hills: 1.2, palette: {
+  { id: 'peaks-3', region: 'peaks', name: 'The Caldera', seed: 1883, points: 14, road: 2, twist: 0.95, sharp: 0.85, hills: 1.2, palette: {
     skyTop: '#2b1f3a', skyLow: '#e0683c', sun: '#ff8a4c', sunAz: 0.3, sunEl: 0.22, light: 3.2, ambient: 1.75,
     groundA: '#5c4a4e', groundB: '#77524e', rock: '#3b3138', road: '#a07c6c', rut: '#775b50', hillA: '#40283a', hillB: '#a14a3a', cloud: 0.8 } },
 ];

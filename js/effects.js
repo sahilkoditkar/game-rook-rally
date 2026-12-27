@@ -1,11 +1,14 @@
 // Moving extras: dust, steam, tyre marks and whatever is drifting in the air.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { time } from './scenery.js';
+import { time, NOISE } from './gfx.js';
+
+// The light that dust and flying bits are seen in; set for each stage.
+export const airLight = { sun: { value: new THREE.Color(1, 1, 1) }, sky: { value: new THREE.Color(1, 1, 1) }, dir: { value: new THREE.Vector3(0, 1, 0) } };
 
 /** A fixed pool of soft round puffs, updated on the CPU. */
 export class Puffs {
-  constructor(max = 700) {
+  constructor(max = 1100) {
     this.max = max;
     this.next = 0;
     this.live = [];
@@ -20,14 +23,25 @@ export class Puffs {
     this.mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { scale: { value: 600 } },
-      vertexShader: `attribute float size; attribute vec4 tint; uniform float scale; varying vec4 c;
+      uniforms: { scale: { value: 600 }, sunC: airLight.sun, skyC: airLight.sky, sunDir: airLight.dir },
+      vertexShader: `attribute float size; attribute vec4 tint; uniform float scale; uniform vec3 sunDir; varying vec4 c; varying vec4 look; varying vec3 toSun;
         void main(){ c=tint; vec4 m=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m;
-          gl_PointSize = min(size*scale/max(.5,-m.z), scale*.5); c.a *= smoothstep(1.2,5.,-m.z); }`,
-      fragmentShader: `varying vec4 c; void main(){ vec2 p=gl_PointCoord-.5; float r=length(p)*2.;
-        float a=c.a*smoothstep(1.,.25,r); if(a<.004) discard; gl_FragColor=vec4(c.rgb*(1.05-p.y*.35),a);
-        #include <colorspace_fragment>
-      }`,
+          // Seen as nearer than it is, or the ground would slice it off flat.
+          vec4 b=projectionMatrix*vec4(m.xy,min(m.z+size*.8,-.3),1.); gl_Position.z=b.z/b.w*gl_Position.w;
+          gl_PointSize = min(size*scale/max(.5,-m.z), scale*.6); c.a *= smoothstep(1.2,5.,-m.z);
+          float id=float(gl_VertexID); float a=id*2.4+size*.35; look=vec4(cos(a),sin(a),fract(id*.137)*40.,step(.3,size));
+          toSun=(viewMatrix*vec4(sunDir,0.)).xyz; }`,
+      // Each puff is a lumpy ball, lit on the side towards the sun.
+      fragmentShader: `uniform vec3 sunC,skyC; varying vec4 c; varying vec4 look; varying vec3 toSun; ${NOISE}
+        void main(){ vec2 p=(gl_PointCoord-.5)*2.; p.y=-p.y; float r=length(p); if(r>1.) discard;
+          vec2 q=mat2(look.x,look.y,-look.y,look.x)*p*1.5+look.z;
+          float n=vnoise(q*1.3)*.55+vnoise(q*3.1)*.3+vnoise(q*7.)*.15;
+          float a=c.a*mix(1.,smoothstep(1.,.15,r+(n-.5)*1.1)*(.55+.9*n),look.w); if(a<.004) discard;
+          vec3 nn=normalize(vec3(p+(n-.5)*.9,sqrt(max(0.,1.-r*r))+.25));
+          float lit=.35+.65*max(0.,dot(nn,toSun))+.6*pow(max(0.,-toSun.z),3.);
+          gl_FragColor=vec4(c.rgb*(sunC*lit*.75+skyC*(.75+.25*nn.y))/3.14159,min(a,1.));
+          #include <colorspace_fragment>
+        }`,
     });
     this.points = new THREE.Points(geo, this.mat);
     this.points.frustumCulled = false;
@@ -95,7 +109,7 @@ export class WheelDust {
     if (car.air || car.speed < 2) return;
     const slide = Math.min(1, Math.abs(car.slip) * 2.2 + (car.hand ? 0.5 : 0) + car.spin * 0.6);
     const work = this.thin ? slide * 0.8 + car.ground.rough : 0.35 + slide * 1.2 + car.throttle * 0.15 + car.ground.rough * 0.5;
-    this.owed += dt * amount * Math.min(1, car.speed / 16 + car.spin * 0.7) * work * 46;
+    this.owed += dt * amount * Math.min(1, car.speed / 16 + car.spin * 0.7) * work * 58;
     const sh = Math.sin(car.h);
     const ch = Math.cos(car.h);
     while (this.owed > 1) {
@@ -105,11 +119,11 @@ export class WheelDust {
       const z = car.z - ch * REAR + sh * s;
       const r = () => Math.random() - 0.5;
       this.puffs.spawn(x + r() * 0.4, car.y + 0.12, z + r() * 0.4, car.vx * 0.32 + r() * 2.2, 0.7 + Math.random() * 1.5, car.vz * 0.32 + r() * 2.2, {
-        color: this.color, size: 0.5, grow: 2.2 + slide * 2.4, life: 0.8 + Math.random() * 0.8, alpha: 0.24 + slide * 0.24,
+        color: this.color, size: 0.5, grow: 2.8 + slide * 2.9, life: 1.2 + Math.random() * 1.5, alpha: 0.42 + slide * 0.3,
       });
-      if (Math.random() < 0.14 * (slide + 0.3))
+      if (Math.random() < 0.3 * (slide + 0.3))
         this.puffs.spawn(x, car.y + 0.1, z, car.vx * 0.5 + r() * 5, 2 + Math.random() * 3, car.vz * 0.5 + r() * 5, {
-          color: this.clod, size: 0.13, grow: 0, life: 0.6, alpha: 0.95, fall: 13,
+          color: this.clod, size: 0.05 + Math.random() * 0.08, grow: 0, life: 0.7, alpha: 0.95, fall: 13,
         });
     }
   }
@@ -139,11 +153,14 @@ export class TyreMarks {
     this.geo.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     this.geo.setIndex(idx);
     this.mat = new THREE.ShaderMaterial({
+      // Marks darken what they lie on, so they work in sun and shade alike.
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       uniforms: { color: { value: new THREE.Color(color) } },
-      vertexShader: 'attribute float alpha; varying float a; void main(){ a=alpha; vec4 m=modelViewMatrix*vec4(position,1.); a*=smoothstep(130.,50.,-m.z); gl_Position=projectionMatrix*m; }',
-      fragmentShader: 'uniform vec3 color; varying float a; void main(){ gl_FragColor=vec4(color,a);\n#include <colorspace_fragment>\n}',
+      vertexShader: 'attribute float alpha; varying float a, u; varying vec2 w; void main(){ a=alpha; u=mod(float(gl_VertexID),2.)*2.-1.; w=position.xz; vec4 m=modelViewMatrix*vec4(position,1.); a*=smoothstep(130.,50.,-m.z); gl_Position=projectionMatrix*m; }',
+      fragmentShader: `uniform vec3 color; varying float a, u; varying vec2 w; ${NOISE}
+        void main(){ float k=a*smoothstep(1.,.72,abs(u))*(.7+.6*vnoise(w*14.))*(.75+.25*sin(u*15.)); gl_FragColor=vec4(mix(vec3(1.),color,clamp(k,0.,1.)),1.); }`,
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
@@ -205,8 +222,8 @@ export class AirBits {
   constructor(kind, night) {
     const look = {
       snow: { n: 1400, color: '#ffffff', size: 0.075, fall: 1.9, drift: 0.9, alpha: 0.85 },
-      leaves: { n: 130, color: '#d8c463', size: 0.09, fall: 0.8, drift: 1.6, alpha: 0.75 },
-      embers: { n: 260, color: '#ff9550', size: 0.06, fall: -0.7, drift: 1.2, alpha: 0.9 },
+      leaves: { n: 170, color: '#b98f3a', size: 0.13, fall: 0.8, drift: 1.6, alpha: 0.75 },
+      embers: { n: 260, color: '#ff9550', size: 0.042, fall: -0.7, drift: 1.2, alpha: 0.9 },
     }[kind];
     const pos = new Float32Array(look.n * 3);
     for (let i = 0; i < pos.length; i++) pos[i] = Math.random() * 40;
@@ -215,17 +232,19 @@ export class AirBits {
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: {
-        t: time, scale: { value: 600 }, color: { value: new THREE.Color(look.color).multiplyScalar(night ? 0.8 : 1) },
+        t: time, scale: { value: 600 }, color: { value: new THREE.Color(look.color).multiplyScalar(kind === 'embers' ? 9 : night ? 0.35 : 1.15) }, leaf: { value: kind === 'leaves' ? 1 : 0 },
         size: { value: look.size }, fall: { value: look.fall }, drift: { value: look.drift }, alpha: { value: look.alpha },
       },
-      vertexShader: `uniform float t,scale,size,fall,drift; varying float f;
+      vertexShader: `uniform float t,scale,size,fall,drift; varying float f; varying vec3 spin;
         void main(){ vec3 p=position; float s=p.x*7.+p.z*3.;
+          float sp=t*(2.+fract(s)*3.)+s; spin=vec3(cos(sp),sin(sp),.25+.75*abs(sin(sp*1.7)));
           p.y-=fall*t*(.7+fract(s)*.6); p.x+=sin(t*.9+s)*drift; p.z+=cos(t*.7+s)*drift;
           p=mod(p-cameraPosition,40.)-20.+cameraPosition;
           vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m;
-          f=smoothstep(20.,12.,length(m.xyz))*smoothstep(.6,2.5,-m.z); gl_PointSize=max(1.,size*scale/max(.5,-m.z)); }`,
-      fragmentShader: `uniform vec3 color; uniform float alpha; varying float f;
-        void main(){ float a=alpha*f*smoothstep(1.,.5,length(gl_PointCoord-.5)*2.); if(a<.01) discard; gl_FragColor=vec4(color,a);
+          f=smoothstep(20.,12.,length(m.xyz))*smoothstep(.6,2.5,-m.z); gl_PointSize=max(1.,size*scale/max(2.4,-m.z)); }`,
+      fragmentShader: `uniform vec3 color; uniform float alpha,leaf; varying float f; varying vec3 spin;
+        void main(){ vec2 q=gl_PointCoord-.5; if(leaf>.5) q=mat2(spin.x,spin.y,-spin.y,spin.x)*q*vec2(1.,2.1/spin.z);
+          float a=alpha*f*smoothstep(1.,mix(.5,.85,leaf),length(q)*2.); if(a<.01) discard; gl_FragColor=vec4(color,a);
         #include <colorspace_fragment>
         }`,
     });

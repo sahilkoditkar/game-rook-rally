@@ -5,6 +5,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { lerp, clamp, clamp01, smoothstep } from './util.js';
 import { box, cyl, paint, merge, crease } from './shapes.js';
+import { inject, NOISE } from './gfx.js';
 
 const WHEEL_R = 0.33;
 const AXLE = 1.28;
@@ -52,7 +53,7 @@ function section(z) {
 function hull() {
   const zs = [];
   for (let z = 1.94; z > 1.76; z -= 0.03) zs.push(z);
-  for (let z = 1.76; z > -1.8; z -= 0.06) zs.push(z);
+  for (let z = 1.76; z > -1.8; z -= 0.045) zs.push(z);
   for (let z = -1.8; z >= -1.961; z -= 0.032) zs.push(z);
   const rings = zs.map((z) =>
     section(z).map(([x, y]) => {
@@ -193,9 +194,15 @@ function rookPath(g, x, y, s) {
   g.fill();
 }
 
+// The same drawing done again in "paint" that says how each part is made
+// rather than what colour it is: red is height (door gaps are cut in), green
+// is roughness, blue is metal.
+const MADE_OF = { paint: '#d04800', matte: '#d09000', glass: '#a00600', sticker: '#dc6c00', seam: '#205000', metal: '#e050c0' };
+
 /** Paint the whole car on one canvas, working in metres. */
-function drawLivery(look, size) {
-  const { body, trim, accent } = look.paint;
+function drawLivery(look, size, made = false) {
+  const { body, trim, accent } = made ? { body: MADE_OF.paint, trim: MADE_OF.matte, accent: MADE_OF.paint } : look.paint;
+  const DARK = made ? MADE_OF.matte : '#16181b';
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
@@ -209,8 +216,10 @@ function drawLivery(look, size) {
     g.closePath();
     g.fill();
   };
-  const glass = '#0a0e13';
-  const seam = 'rgba(10,10,12,.62)';
+  const glass = made ? MADE_OF.glass : '#07090c';
+  const seam = made ? MADE_OF.seam : 'rgba(10,10,12,.7)';
+  const ink = made ? MADE_OF.sticker : '#121316';
+  const board = made ? MADE_OF.sticker : '#f7f5ee';
   /** Work inside one view; metres across `wide`, y up from the ground. */
   const inside = (name, wide, tall, fn) => {
     const s = SHEET[name];
@@ -235,7 +244,7 @@ function drawLivery(look, size) {
     g.restore();
   };
   const plate = (x, y, w, h) => {
-    g.fillStyle = '#f7f5ee';
+    g.fillStyle = board;
     g.beginPath();
     g.roundRect(x - w / 2, y - h / 2, w, h, 0.05);
     g.fill();
@@ -260,7 +269,7 @@ function drawLivery(look, size) {
       poly(P([[0.7, 0.965], [0.63, 1.04], [0.2, 1.315], [0.08, 1.345], [-0.47, 1.35], [-0.47, 0.965]]), glass);
       poly(P([[-0.545, 0.965], [-0.545, 1.35], [-1.05, 1.335], [-1.2, 1.3], [-1.41, 1.0], [-1.38, 0.965]]), glass);
       g.lineWidth = 0.02;
-      g.strokeStyle = '#26282c';
+      g.strokeStyle = made ? MADE_OF.matte : '#26282c';
       g.beginPath();
       P([[0.74, 0.945], [-1.42, 0.945]]).forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b)));
       g.stroke();
@@ -282,15 +291,9 @@ function drawLivery(look, size) {
       // Door plate: the number, with a rook beside it.
       const [px, py] = P([[0.14, 0.62]])[0];
       plate(px, py, 0.72, 0.42);
-      text(NUMBER, px + 0.1, py + 0.02, 0.44, '#121316', 1);
-      g.fillStyle = '#121316';
+      text(NUMBER, px + 0.1, py + 0.02, 0.44, ink, 1);
+      g.fillStyle = ink;
       rookPath(g, px - 0.225, py, 0.0135);
-      // Road dirt thrown up along the bottom.
-      const dirt = g.createLinearGradient(0, TALL - 0.6, 0, TALL - 0.16);
-      dirt.addColorStop(0, 'rgba(122,98,68,0)');
-      dirt.addColorStop(1, 'rgba(122,98,68,.5)');
-      g.fillStyle = dirt;
-      g.fillRect(0, TALL - 0.6, SPAN, 0.6);
     });
   }
 
@@ -308,10 +311,10 @@ function drawLivery(look, size) {
     g.save();
     g.translate(X(-0.62), m + 0.2);
     g.rotate(Math.PI / 2);
-    text(NUMBER, 0, 0.02, 0.44, '#121316');
+    text(NUMBER, 0, 0.02, 0.44, ink);
     g.restore();
     // Bonnet pins.
-    g.fillStyle = '#c9ccd0';
+    g.fillStyle = made ? MADE_OF.metal : '#c9ccd0';
     for (const s of [-0.46, 0.46]) {
       g.beginPath();
       g.arc(X(1.64), m + s, 0.022, 0, 7);
@@ -333,7 +336,7 @@ function drawLivery(look, size) {
     g.fillRect(0, TALL - 0.5, WIDE, 0.5);
   });
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+  if (!made) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
@@ -415,7 +418,7 @@ function lampParts(look) {
 
 /** Facing +x. The tyre is turned on a lathe, the rim is dished with spokes. */
 function wheelGeometry(color) {
-  const lathe = (pts, c, seg = 28) => paint(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg).rotateZ(-Math.PI / 2), c);
+  const lathe = (pts, c, seg = 40) => paint(new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg).rotateZ(-Math.PI / 2), c);
   const R = WHEEL_R;
   const parts = [
     lathe([[0.2, -0.115], [0.27, -0.128], [R - 0.015, -0.112], [R - 0.003, -0.075], [R - 0.003, 0.075], [R - 0.015, 0.112], [0.27, 0.128], [0.212, 0.115], [0.2, 0.09]], RUBBER),
@@ -471,12 +474,49 @@ function shell() {
   return shells;
 }
 
+/**
+ * Road dirt that builds up as you drive, thickest low down and at the back.
+ * Also marks the car in the picture's alpha, so motion blur leaves it sharp.
+ */
+function grubby(mat, key, grime, own = '') {
+  return inject(mat, key, {
+    uniforms: grime, vertPars: 'varying vec3 vBody;', vert: [['begin_vertex', 'vBody = position;']],
+    fragPars: `varying vec3 vBody; uniform vec3 mud; uniform float grimeLevel; float grime; ${NOISE}`,
+    frag: [
+      ['color_fragment', `
+        { vec2 q = abs( normalize( cross( dFdx( vBody ), dFdy( vBody ) ) ).x ) > .5 ? vBody.zy : vBody.xz + vBody.y * .6;
+          float low = smoothstep( .95, .12, vBody.y ), back = smoothstep( .6, -2.1, vBody.z );
+          float spat = vnoise( q * vec2( 5., 7. ) ) * .55 + vnoise( q * 23. ) * .3 + vnoise( q * 61. ) * .15;
+          grime = grimeLevel * smoothstep( .62, .3, spat - ( low * .55 + back * .22 - .18 ) );
+          grime = clamp( grime * ( .35 + .75 * low + .3 * back ), 0., .93 );
+          diffuseColor.rgb = mix( diffuseColor.rgb, mud * ( .7 + .6 * vnoise( q * 90. ) ), grime ); }`],
+      ['roughnessmap_fragment', 'roughnessFactor = mix( roughnessFactor, .95, grime );'],
+      ...(own ? [['lights_physical_fragment', own]] : []),
+      ['dithering_fragment', 'gl_FragColor.a = 0.;'],
+    ],
+  });
+}
+/** Unlit parts need the same mark. */
+const sharp = (mat) => inject(mat, 'sharp', { frag: [['dithering_fragment', 'gl_FragColor.a = 0.;']] });
+
+/** A beam of light in dusty air. */
+function beamMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 p, n, v; void main(){ p=position; n=normalMatrix*normal; vec4 m=modelViewMatrix*vec4(position,1.); v=-m.xyz; gl_Position=projectionMatrix*m; }',
+    fragmentShader: `varying vec3 p, n, v; void main(){ float f=pow(abs(dot(normalize(n),normalize(v))),2.2); float a=exp(-p.z*.2)*smoothstep(0.,.25,p.z)*f; gl_FragColor=vec4(vec3(1.,.86,.62)*a*.34,0.); }`,
+  });
+}
+
 // ------------------------------------------------------------------ model
 
 export class CarModel {
   /** env: reflections of the stage's sky. sheet: livery size in pixels. */
-  constructor(look, { ghost = false, env = null, sheet = 2048 } = {}) {
+  constructor(look, { ghost = false, env = null, sheet = 2048, mud = '#8a7355', night = false } = {}) {
     this.ghost = ghost;
+    this.night = night;
+    this.grime = { mud: { value: new THREE.Color(mud).multiplyScalar(0.62) }, grimeLevel: { value: 0.06 } };
+    this.travelled = 0;
     this.sheet = sheet;
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
@@ -486,14 +526,17 @@ export class CarModel {
     this.owned = [];
     if (ghost) this.mats = { body: new THREE.MeshBasicMaterial({ color: '#d9f1ff', transparent: true, opacity: 0.3 }) };
     else {
-      const std = (o) => new THREE.MeshStandardMaterial({ envMap: env, vertexColors: true, ...o });
+      const std = (key, o) => grubby(new THREE.MeshStandardMaterial({ envMap: env, vertexColors: true, ...o }), key, this.grime);
       this.mats = {
-        body: new THREE.MeshPhysicalMaterial({ envMap: env, envMapIntensity: 0.62, roughness: 0.5, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, shadowSide: THREE.DoubleSide }),
-        trim: std({ roughness: 0.55, metalness: 0.15, envMapIntensity: 0.7 }),
-        wheel: std({ roughness: 0.6, metalness: 0.1, envMapIntensity: 0.8 }),
-        well: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-        lamp: new THREE.MeshBasicMaterial({ vertexColors: true }),
-        tail: new THREE.MeshBasicMaterial({ color: '#7c1210' }),
+        body: grubby(
+          new THREE.MeshPhysicalMaterial({ envMap: env, envMapIntensity: 1.15, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.03, bumpScale: 5, shadowSide: THREE.DoubleSide }),
+          'body', this.grime, 'material.clearcoat *= 1. - grime;',
+        ),
+        trim: std('trim', { roughness: 0.42, metalness: 0.15, envMapIntensity: 0.9 }),
+        wheel: std('wheel', { roughness: 0.48, metalness: 0.2, envMapIntensity: 1 }),
+        well: sharp(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })),
+        lamp: sharp(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(night ? 7 : 1.9) })),
+        tail: sharp(new THREE.MeshBasicMaterial({ color: '#5c0d0b' })),
         glow: new THREE.SpriteMaterial({ map: (glowMap ??= spotTexture([[0, 'rgba(255,90,60,1)'], [0.3, 'rgba(255,40,25,.45)'], [1, 'rgba(255,20,10,0)']])), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }),
         blob: new THREE.MeshBasicMaterial({ map: (blobMap ??= spotTexture([[0, 'rgba(0,0,0,.75)'], [0.45, 'rgba(0,0,0,.55)'], [1, 'rgba(0,0,0,0)']])), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
       };
@@ -524,7 +567,9 @@ export class CarModel {
     this.owned.push(this.wheelGeo);
     if (!ghost) {
       mats.body.map?.dispose();
+      mats.body.roughnessMap?.dispose();
       mats.body.map = drawLivery(look, this.sheet);
+      mats.body.roughnessMap = mats.body.metalnessMap = mats.body.bumpMap = drawLivery(look, this.sheet, true);
       mats.body.needsUpdate = true;
       this.chassis.add(mesh(crease(merge(trimParts(look)), 40), mats.trim), mesh(wellGeometry(), mats.well), mesh(merge(lampParts(look)), mats.lamp, { cast: false }));
       const tail = [1, -1].flatMap((s) => [0.36, 0.5].map((x) => box(0.125, 0.105, 0.03, '#fff', { x: s * (x + 0.02), y: 0.735, z: -1.985 })));
@@ -537,7 +582,7 @@ export class CarModel {
         this.chassis.add(g);
         return g;
       });
-      if (this.beam) this.chassis.add(this.beam, this.beam.target);
+      if (this.beam) this.chassis.add(this.beam, this.beam.target, this.rays);
     }
     const brake = ghost ? null : brakeGeometry();
     if (brake) this.owned.push(brake);
@@ -561,13 +606,29 @@ export class CarModel {
   }
 
   /** Real light from the headlamps, for the night stage. */
-  addHeadlight() {
+  addHeadlight(shadows = true) {
     if (this.beam) return;
-    this.beam = new THREE.SpotLight('#ffe9bd', 46, 110, 0.46, 1, 0.55);
+    this.beam = new THREE.SpotLight('#ffe6b8', 150, 170, 0.5, 0.85, 0.78);
     // Set high and aimed far, so the road ahead is lit and not only the bumper's shadow.
-    this.beam.position.set(0, 1.5, 1.6);
-    this.beam.target.position.set(0, 0.2, 20);
-    this.chassis.add(this.beam, this.beam.target);
+    this.beam.position.set(0, 1.35, 2.1);
+    this.beam.target.position.set(0, 0.3, 24);
+    if (shadows) {
+      this.beam.castShadow = true;
+      this.beam.shadow.mapSize.set(1024, 1024);
+      this.beam.shadow.bias = -0.002;
+      this.beam.shadow.camera.near = 1;
+    }
+    this.rays = new THREE.Group();
+    this.raysMat = beamMaterial();
+    this.raysGeo = new THREE.CylinderGeometry(1.9, 0.09, 13, 40, 1, true).rotateX(Math.PI / 2).translate(0, 0, 6.5);
+    for (const x of [-0.42, 0.42]) {
+      const m = new THREE.Mesh(this.raysGeo, this.raysMat);
+      m.position.set(x, 0.587, 1.96);
+      m.rotation.set(0.012, x * 0.05, 0);
+      m.renderOrder = 6;
+      this.rays.add(m);
+    }
+    this.chassis.add(this.beam, this.beam.target, this.rays);
   }
 
   /** Draw the car between its last two physics steps. */
@@ -580,6 +641,9 @@ export class CarModel {
     const y = mix('y');
     const pitch = mix('pitch');
     const roll = mix('roll');
+    const moved = Math.hypot(mix('x') - this.root.position.x, mix('z') - this.root.position.z);
+    if (moved < 8) this.travelled += moved * (car.ground.rough > 0.5 ? 2.5 : 1);
+    this.grime.grimeLevel.value = clamp01(0.06 + this.travelled / 1500);
     this.root.position.set(mix('x'), y, mix('z'));
     this.root.rotation.set(-pitch, p.h + dh * alpha, -roll);
     // The springs move the body for real; this only leans it a touch further
@@ -603,8 +667,10 @@ export class CarModel {
     });
     if (this.ghost) return;
     const on = car.braking > 0.05 || car.hand;
-    this.mats.tail.color.set(on ? '#ff4530' : '#7c1210');
-    this.mats.glow.opacity = on ? 0.85 : 0;
+    if (on) this.mats.tail.color.setRGB(7, 0.55, 0.28);
+    else if (this.night) this.mats.tail.color.setRGB(1.3, 0.05, 0.03);
+    else this.mats.tail.color.set('#5c0d0b');
+    this.mats.glow.opacity = on ? 0.4 : 0;
     this.blob.visible = gap < 1.2;
     this.blob.position.y = -Math.max(0, gap - 0.02);
     this.mats.blob.opacity = clamp01(1 - gap / 1.2) * 0.8;
@@ -620,6 +686,9 @@ export class CarModel {
     for (const g of this.owned) g.dispose();
     this.blob?.geometry.dispose();
     this.mats.body.map?.dispose();
+    this.mats.body.roughnessMap?.dispose();
+    this.raysMat?.dispose();
+    this.raysGeo?.dispose();
     for (const m of Object.values(this.mats)) m.dispose();
     this.beam?.dispose();
     this.root.parent?.remove(this.root);

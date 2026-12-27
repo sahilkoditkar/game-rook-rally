@@ -12,7 +12,7 @@ const VIEWS = [
 
 export class ChaseCam {
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(60, 1, 0.25, 1800);
+    this.camera = new THREE.PerspectiveCamera(60, 1, 0.25, 5200);
     this.view = 0;
     this.time = 0;
     this.speed = 0;
@@ -94,7 +94,7 @@ const SPOTS = {
 /** Slow shots around the car for the menu, and a turntable for the garage. */
 export class ShowCam {
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(38, 1, 0.25, 1800);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.25, 5200);
     this.t = 0;
     this.eye = new THREE.Vector3();
   }

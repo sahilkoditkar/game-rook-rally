@@ -5,8 +5,10 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Track, STAGES, REGIONS, SPACING, regionStages, stageById, dailyStage } from './track.js';
 import { Car, STEP, autopilot, bumpCars } from './car.js';
 import { CarModel } from './carmodel.js';
-import { World, time } from './scenery.js';
-import { Puffs, WheelDust, TyreMarks, AirBits } from './effects.js';
+import { patchShaders, time } from './gfx.js';
+import { Post } from './post.js';
+import { World } from './scenery.js';
+import { Puffs, WheelDust, TyreMarks, AirBits, airLight } from './effects.js';
 import { RunRules, MISS_PENALTY, RESET_PENALTY } from './rules.js';
 import { NoteReader } from './notes.js';
 import { save, persist, wipe, parTime, recordRun, recordRally } from './progress.js';
@@ -37,21 +39,31 @@ const rumble = (d, strong, weak, ms) => {
   if (settings().buzz) input.rumble(d.player, game.drivers.length === 2, strong, weak, ms);
 };
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+patchShaders();
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NoToneMapping; // post.js does it
 renderer.setScissorTest(true);
+const post = new Post(renderer);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog('#ffffff', 100, 400);
+scene.fog = new THREE.FogExp2('#ffffff', 0.0016);
 const hemi = new THREE.HemisphereLight('#ffffff', '#888888', 1);
+// One sun, two shadow maps: sharp near the car, and wide for everything else.
+// The wide one is only drawn again once the car has moved on a way.
+const NEAR_HALF = 34;
+const WIDE_HALF = 165;
 const sun = new THREE.DirectionalLight('#ffffff', 2);
-sun.castShadow = true;
-sun.shadow.bias = -0.0006;
-sun.shadow.normalBias = 0.05;
-Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 10, far: 330 });
-scene.add(hemi, sun, sun.target);
+const wideSun = new THREE.DirectionalLight('#ffffff', 1);
+for (const [light, half, bias, normal] of [[sun, NEAR_HALF, -0.0005, 0.045], [wideSun, WIDE_HALF, -0.0012, 0.5]]) {
+  light.castShadow = true;
+  light.shadow.bias = bias;
+  light.shadow.normalBias = normal;
+  Object.assign(light.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 10, far: 620 });
+}
+wideSun.shadow.autoUpdate = false;
+scene.add(hemi, sun, sun.target, wideSun, wideSun.target);
 
 const audio = new Audio();
 const input = new Input();
@@ -80,12 +92,16 @@ const game = {
 
 function applyQuality(q) {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q.ratio));
-  sun.castShadow = q.shadow > 0;
-  if (q.shadow && sun.shadow.mapSize.x !== q.shadow) {
-    sun.shadow.mapSize.set(q.shadow, q.shadow);
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
+  post.set(q);
+  wideSun.castShadow = q.wide > 0;
+  for (const [light, size] of [[sun, q.shadow], [wideSun, q.wide]]) {
+    if (!size || light.shadow.mapSize.x === size) continue;
+    light.shadow.mapSize.set(size, size);
+    light.shadow.map?.dispose();
+    light.shadow.map = null;
   }
+  wideSun.shadow.needsUpdate = true;
+  game.world?.setDetail(q);
   resize();
 }
 
@@ -96,56 +112,110 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
 }
 
+// Pictures made when a stage loads: smaller on phones, which have less memory.
+const DETAIL = input.coarse ? { tile: 512, leaf: 1024, sky: 1024, woods: 0.45 } : { tile: 1024, leaf: 1024, sky: 2048, woods: 1 };
+
 const pmrem = new THREE.PMREMGenerator(renderer);
-/** Film the stage's own sky and ground, for the paintwork to reflect. */
+/** Film the stage's own sky and ground, for paint, puddles and ice to reflect. */
 function makeReflections() {
-  const { world, track } = game;
+  const { world, light } = game;
   game.env?.dispose();
   const room = new THREE.Scene();
-  const sky = new THREE.Mesh(world.sky.geometry, world.sky.material);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(1200, 24).rotateX(-Math.PI / 2).translate(0, -40, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(track.palette.groundA).lerp(new THREE.Color(track.palette.road), 0.5).multiplyScalar(0.55) }));
+  const { mesh, mat } = world.sky;
+  const sky = new THREE.Mesh(mesh.geometry, mat);
+  const lit = light.color.clone().multiplyScalar(light.dir.y).add(light.ambient).multiplyScalar(1 / Math.PI);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(3000, 24).rotateX(-Math.PI / 2).translate(0, -60, 0), new THREE.MeshBasicMaterial({ color: world.colors.groundA.clone().lerp(world.colors.road, 0.4).multiply(lit).multiplyScalar(0.8) }));
   room.add(sky, floor);
+  mat.uniforms.bare.value = 1; // the sun itself is too small and bright for this
   renderer.setScissorTest(false);
-  game.env = pmrem.fromScene(room, 0, 1, 2000);
+  game.env = pmrem.fromScene(room, 0, 1, 5000);
   renderer.setScissorTest(true);
+  mat.uniforms.bare.value = 0;
   floor.geometry.dispose();
   floor.material.dispose();
+  scene.environment = game.env.texture;
 }
 
-/** Light, sky and fog for the current stage. */
-function applyLight() {
-  const { track, world } = game;
+// How each region is developed, as a photographer would.
+const GRADES = {
+  forest: { exposure: 1.18, sat: 1.06, contrast: 0.2, warm: '#fffaf0', cool: '#eef4ff' },
+  desert: { exposure: 1.02, sat: 1.0, contrast: 0.2, warm: '#fff7ea', cool: '#f3f0ff' },
+  snow: { exposure: 0.98, sat: 1.08, contrast: 0.24, warm: '#fffaf4', cool: '#e8f1ff' },
+  coast: { exposure: 1.05, sat: 1.16, contrast: 0.2, warm: '#fffaf0', cool: '#ebf6ff' },
+  peaks: { exposure: 1.65, sat: 0.98, contrast: 0.22, warm: '#fff5ea', cool: '#efeaff' },
+};
+
+/** Sun, sky light and film for a stage, worked out from its palette. */
+function makeLight(track) {
   const p = track.palette;
-  hemi.color.set(p.skyTop).lerp(new THREE.Color('#ffffff'), 0.55);
-  hemi.groundColor.set(p.groundA).lerp(new THREE.Color('#ffffff'), 0.15);
-  hemi.intensity = p.ambient * 1.4;
-  sun.color.set(p.sun).lerp(new THREE.Color('#ffffff'), 0.25);
-  sun.intensity = p.light;
+  const white = new THREE.Color('#ffffff');
+  const at = (el) => new THREE.Vector3(Math.sin(p.sunAz) * Math.cos(el), Math.sin(el), Math.cos(p.sunAz) * Math.cos(el));
   // A sun on the horizon looks right in the sky but would leave the road dark.
-  const el = Math.max(0.46, p.sunEl);
-  game.lightDir = new THREE.Vector3(Math.sin(p.sunAz) * Math.cos(el), Math.sin(el), Math.cos(p.sunAz) * Math.cos(el));
-  scene.fog.color.copy(world.fogColor);
+  const el = Math.max(0.36, p.sunEl);
+  const power = p.night ? p.light * 0.62 : p.light * 1.8 * (1 + 0.35 * (1 - Math.min(1, el / 0.7)));
+  const light = (game.light = {
+    dir: at(el), sky: at(p.sunEl), color: new THREE.Color(p.sun).lerp(white, 0.2).multiplyScalar(power),
+    ambient: new THREE.Color(p.skyTop).lerp(new THREE.Color(p.skyLow), 0.45).lerp(white, 0.12).multiplyScalar(p.ambient * (p.night ? 0.8 : 1.35)),
+  });
+  hemi.color.copy(light.ambient);
+  hemi.groundColor.set(p.groundA).lerp(new THREE.Color(p.skyLow), 0.2).multiplyScalar(p.ambient * (p.night ? 0.5 : 0.62));
+  hemi.intensity = 1;
+  sun.color.copy(light.color);
+  sun.intensity = 1;
+  const g = GRADES[track.stage.region];
+  // Eyes and cameras get used to coloured light, but only part of the way.
+  const lit = light.color.clone().multiplyScalar(light.dir.y).add(light.ambient);
+  const grey = lit.r * 0.2126 + lit.g * 0.7152 + lit.b * 0.0722;
+  post.grade.white.setRGB(...['r', 'g', 'b'].map((k) => (grey / lit[k]) ** (p.night ? 0 : 0.42)));
+  Object.assign(post.grade, { exposure: g.exposure * (p.night ? 1.75 : 1), sat: g.sat, contrast: g.contrast });
+  post.grade.warm.set(g.warm);
+  post.grade.cool.set(g.cool);
+  post.sun.dir.copy(light.sky);
+  post.sun.color.set(p.sun);
+  post.sun.power = p.night ? 0.15 : 0.55;
+  airLight.sun.value.copy(light.color);
+  airLight.sky.value.copy(light.ambient);
+  airLight.dir.value.copy(light.dir);
   document.documentElement.style.setProperty('--field', track.region.accent);
+  return light;
 }
 
-function drawView(camera, focus, x, y, w, h) {
+/** Point a shadow map at a spot, in whole texels so its edges do not crawl. */
+function aim(light, half, x, y, z) {
+  const texel = (half * 2) / light.shadow.mapSize.x;
+  const { dir } = game.light;
+  aimRight.set(dir.z, 0, -dir.x).normalize();
+  aimUp.crossVectors(dir, aimRight);
+  const at = light.target.position.set(x, y, z);
+  const [a, b, c] = [at.dot(aimRight), at.dot(aimUp), at.dot(dir)];
+  at.set(0, 0, 0).addScaledVector(aimRight, Math.round(a / texel) * texel).addScaledVector(aimUp, Math.round(b / texel) * texel).addScaledVector(dir, c);
+  light.position.copy(at).addScaledVector(dir, 330);
+}
+const aimRight = new THREE.Vector3();
+const aimUp = new THREE.Vector3();
+const wideAt = new THREE.Vector3(1e9, 0, 0);
+
+function drawView(camera, focus, x, y, w, h, speed) {
   const { world, track } = game;
-  const distance = quality.settings.distance * track.palette.fog;
-  scene.fog.near = distance * 0.22;
-  scene.fog.far = distance;
-  world.prepare(camera, distance);
-  // Shadows only cover the ground near the car. Moving them in whole texels
-  // keeps their edges from crawling.
-  const texel = 92 / sun.shadow.mapSize.x;
-  const fx = Math.round((focus.x + Math.sin(focus.h) * 20) / texel) * texel;
-  const fz = Math.round((focus.z + Math.cos(focus.h) * 20) / texel) * texel;
-  sun.target.position.set(fx, focus.y, fz);
-  sun.position.copy(sun.target.position).addScaledVector(game.lightDir, 160);
+  const haze = 0.0015 / track.palette.fog ** 2.2;
+  scene.fog.color.copy(world.fogColor);
+  scene.fog.density = haze;
+  world.prepare(camera, haze);
+  aim(sun, NEAR_HALF, focus.x + Math.sin(focus.h) * 21, focus.y, focus.z + Math.cos(focus.h) * 21);
+  // Two players share the wide map, so it is centred between them.
+  const mid = game.drivers.length === 2 ? game.drivers.map((d) => d.model.root.position).reduce((a, b) => a.clone().lerp(b, 0.5)) : focus;
+  const [wx, wz] = [mid.x + Math.sin(focus.h) * 60, mid.z + Math.cos(focus.h) * 60];
+  if (wideSun.castShadow && Math.hypot(wx - wideAt.x, wz - wideAt.z) > 24) {
+    wideAt.set(wx, 0, wz);
+    aim(wideSun, WIDE_HALF, wx, focus.y, wz);
+    wideSun.shadow.needsUpdate = true;
+  }
+  // The second sun adds no light; its colour tells the shaders about clouds.
+  wideSun.color.setRGB(track.palette.night ? 0 : track.palette.cloud, time.value, 0);
+  world.grass.pusher.value.set(focus.x, focus.z, focus.y, 1);
   puffs.mat.uniforms.scale.value = (h * renderer.getPixelRatio()) / Math.tan((camera.fov * Math.PI) / 360) / 2;
   if (game.airBits) game.airBits.mat.uniforms.scale.value = puffs.mat.uniforms.scale.value;
-  renderer.setViewport(x, y, w, h);
-  renderer.setScissor(x, y, w, h);
-  renderer.render(scene, camera);
+  post.render(scene, camera, x, y, w, h, speed);
 }
 
 // ------------------------------------------------------------------- stages
@@ -161,7 +231,10 @@ function loadStage(stage) {
   }
   puffs.clear();
   const track = (game.track = new Track(stage));
-  game.world = new World(track);
+  scene.environment = null;
+  game.world = new World(track, renderer, makeLight(track), DETAIL);
+  game.world.setDetail(quality.settings);
+  wideAt.set(1e9, 0, 0);
   scene.add(game.world.group);
   if (track.palette.ambientFx !== 'none') {
     game.airBits = new AirBits(track.palette.ambientFx, track.palette.night);
@@ -169,7 +242,6 @@ function loadStage(stage) {
   }
   game.par = parTime(track);
   makeReflections();
-  applyLight();
 }
 
 function clearDrivers() {
@@ -189,11 +261,11 @@ function addDriver(player, { rival = false, levels = save.levels, lat = 0, idx }
   const { track } = game;
   const car = new Car(track, levels);
   car.place(idx ?? track.startIdx - 2, lat);
-  const model = new CarModel(rival ? RIVAL_LOOK(save.fitted.paint) : lookFor(), { env: game.env.texture, sheet: input.coarse ? 1024 : 2048 });
-  if (track.palette.night) model.addHeadlight();
+  const model = new CarModel(rival ? RIVAL_LOOK(save.fitted.paint) : lookFor(), { env: game.env.texture, sheet: input.coarse ? 1024 : 2048, mud: track.palette.dust, night: !!track.palette.night });
+  if (track.palette.night) model.addHeadlight(!input.coarse);
   scene.add(model.root);
   const p = track.palette;
-  const marks = new TyreMarks(new THREE.Color(p.rut).multiplyScalar(track.sea ? 0.3 : 0.5));
+  const marks = new TyreMarks(new THREE.Color().setScalar(track.sea ? 0.22 : 0.36));
   scene.add(marks.mesh);
   const d = {
     player, car, model, marks,
@@ -835,7 +907,7 @@ function draw(dt, drivers) {
     };
     showCam.film(drivers[0].model.root, track, dt, w, h, film);
     const p = drivers[0].model.root.position;
-    drawView(showCam.camera, { x: p.x, y: p.y, z: p.z, h: showCam.camera.rotation.y }, 0, 0, w, h);
+    drawView(showCam.camera, { x: p.x, y: p.y, z: p.z, h: showCam.camera.rotation.y }, 0, 0, w, h, garage ? 0 : 0.4);
   } else {
     const n = drivers.length;
     const across = w >= h;
@@ -846,7 +918,7 @@ function draw(dt, drivers) {
       const y = across ? 0 : (n - 1 - i) * vh;
       d.cam.follow(d.model.root, d.car, track, dt || 1e-4, vw / vh);
       const p = d.model.root.position;
-      drawView(d.cam.camera, { x: p.x, y: p.y, z: p.z, h: d.cam.angle }, x, y, vw, vh);
+      drawView(d.cam.camera, { x: p.x, y: p.y, z: p.z, h: d.cam.angle }, x, y, vw, vh, 0.55);
     });
     if (screen !== 'finish') for (const d of drivers) updateHud(dt, d);
   }
@@ -935,7 +1007,7 @@ function drive(seconds, pace = 1) {
 }
 
 // For poking at the game from the console, and for the browser test.
-globalThis.rookRally = { game, save, input, quality, actions, startRace, renderer, drive, view: (angle) => (showCam.fixed = angle) };
+globalThis.rookRally = { game, save, input, quality, actions, startRace, renderer, post, drive, view: (angle) => (showCam.fixed = angle) };
 
 boot().catch((err) => {
   console.error(err);

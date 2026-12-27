@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { STAGES, Track } from '../js/track.js';
 import { STEP } from '../js/car.js';
 import { RunRules } from '../js/rules.js';
-import { GhostRecorder, Ghost } from '../js/ghost.js';
+import { GhostRecorder, Ghost, saveGhost, loadGhost } from '../js/ghost.js';
 import { simulate, medalTimes, medalFor, recordRun, medalPoints, save, wipe, MAX_POINTS } from '../js/progress.js';
 import { payFor, bank, UPGRADES, upgradeOffer, upgradeStats, buyUpgrade, PARTS, partOffer, takePart } from '../js/economy.js';
 
@@ -143,4 +143,49 @@ test('looking at an upgrade says what it changes and costs nothing', () => {
   assert.equal(save.credits, 5000);
   assert.ok(Object.values(save.levels).every((l) => l === 0));
   wipe();
+});
+
+test('an old save keeps its credits and parts, but not times on roads that were relaid', async () => {
+  const kept = STAGES.find((s) => !s.road);
+  const relaid = STAGES.find((s) => s.road);
+  const old = {
+    best: { [kept.id]: { time: 70, medal: 'gold' }, [relaid.id]: { time: 95, medal: 'ace' } },
+    rallies: { [relaid.region]: 250 }, credits: 1234, owned: ['wing:duck'],
+  };
+  const box = new Map([['rook-rally-save-v1', JSON.stringify(old)]]);
+  globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  try {
+    const first = await import('../js/progress.js?old-save');
+    assert.deepEqual(first.save.best, { [kept.id]: { time: 70, medal: 'gold' } });
+    assert.deepEqual(first.save.rallies, {});
+    assert.equal(first.save.credits, 1234);
+    assert.deepEqual(first.save.owned, ['wing:duck']);
+    // Once there is a new save, times on the new roads are kept.
+    first.recordRun(relaid, 180, 180);
+    const second = await import('../js/progress.js?new-save');
+    assert.equal(second.save.best[relaid.id].time, 180);
+    assert.equal(second.save.best[kept.id].time, 70);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test('a ghost from the old road is not raced on the new one', () => {
+  const box = new Map();
+  globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v), get length() { return box.size; }, key: (i) => [...box.keys()][i] };
+  try {
+    const relaid = STAGES.find((s) => s.road);
+    const rec = new GhostRecorder();
+    const total = simulate(track, { onStep: (car, rules) => rec.step(car, rules) }).total;
+    const text = rec.encode(total);
+    box.set(`rook-rally-ghost-${relaid.id}`, text);
+    assert.equal(loadGhost({ stage: relaid }), null);
+    // Stages whose road has not changed keep theirs.
+    box.set(`rook-rally-ghost-${track.stage.id}`, text);
+    assert.ok(loadGhost(track));
+    saveGhost(relaid, text);
+    assert.ok(box.has(`rook-rally-ghost-${relaid.id}-road2`));
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

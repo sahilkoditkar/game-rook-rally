@@ -115,7 +115,7 @@ const SHOW = /* glsl */ `
           keep=mix(keep,e,.6);
           a+=mix(vec3(.08,1.,.45),vec3(.6,.22,1.),smoothstep(.15,.9,k))*keep;
         }
-        c+=a*.17*smoothstep(.02,.3,v.y)*s.a*(.35+.65*smoothstep(-.6,.6,v.z));
+        c+=a*mix(.07,.035,bare)*smoothstep(.02,.3,v.y)*s.a*(.35+.65*smoothstep(-.6,.6,v.z));
       }
     }
     if(v.y<0.) c=mix(c,low,smoothstep(0.,-.12,v.y));

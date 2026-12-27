@@ -138,11 +138,11 @@ function makeReflections() {
 
 // How each region is developed, as a photographer would.
 const GRADES = {
-  forest: { exposure: 1.18, sat: 1.06, contrast: 0.2, warm: '#fffaf0', cool: '#eef4ff' },
-  desert: { exposure: 1.02, sat: 1.0, contrast: 0.2, warm: '#fff7ea', cool: '#f3f0ff' },
-  snow: { exposure: 0.98, sat: 1.08, contrast: 0.24, warm: '#fffaf4', cool: '#e8f1ff' },
-  coast: { exposure: 1.05, sat: 1.16, contrast: 0.2, warm: '#fffaf0', cool: '#ebf6ff' },
-  peaks: { exposure: 1.65, sat: 0.98, contrast: 0.22, warm: '#fff5ea', cool: '#efeaff' },
+  forest: { exposure: 1.18, sat: 1.06, contrast: 0.1, warm: '#fffaf0', cool: '#eef4ff' },
+  desert: { exposure: 1.02, sat: 1.0, contrast: 0.1, warm: '#fff7ea', cool: '#f3f0ff' },
+  snow: { exposure: 0.98, sat: 1.08, contrast: 0.14, warm: '#fffaf4', cool: '#e8f1ff' },
+  coast: { exposure: 1.05, sat: 1.16, contrast: 0.1, warm: '#fffaf0', cool: '#ebf6ff' },
+  peaks: { exposure: 1.65, sat: 0.98, contrast: 0.12, warm: '#fff5ea', cool: '#efeaff' },
 };
 
 /** Sun, sky light and film for a stage, worked out from its palette. */
@@ -152,13 +152,13 @@ function makeLight(track) {
   const at = (el) => new THREE.Vector3(Math.sin(p.sunAz) * Math.cos(el), Math.sin(el), Math.cos(p.sunAz) * Math.cos(el));
   // A sun on the horizon looks right in the sky but would leave the road dark.
   const el = Math.max(0.36, p.sunEl);
-  const power = p.night ? p.light * 0.62 : p.light * 1.8 * (1 + 0.35 * (1 - Math.min(1, el / 0.7)));
+  const power = p.night ? p.light * 0.85 : p.light * 1.6 * (1 + 0.35 * (1 - Math.min(1, el / 0.7)));
   const light = (game.light = {
     dir: at(el), sky: at(p.sunEl), color: new THREE.Color(p.sun).lerp(white, 0.2).multiplyScalar(power),
-    ambient: new THREE.Color(p.skyTop).lerp(new THREE.Color(p.skyLow), 0.45).lerp(white, 0.12).multiplyScalar(p.ambient * (p.night ? 0.85 : 1.6)),
+    ambient: new THREE.Color(p.skyTop).lerp(new THREE.Color(p.skyLow), 0.45).lerp(white, 0.12).multiplyScalar(p.ambient * (p.night ? 1.5 : 2.3)),
   });
   hemi.color.copy(light.ambient);
-  hemi.groundColor.set(p.groundA).lerp(new THREE.Color(p.skyLow), 0.2).multiplyScalar(p.ambient * (p.night ? 0.5 : 0.62));
+  hemi.groundColor.set(p.groundA).lerp(new THREE.Color(p.skyLow), 0.2).multiplyScalar(p.ambient * (p.night ? 0.85 : 0.9));
   hemi.intensity = 1;
   sun.color.copy(light.color);
   sun.intensity = 1;
@@ -166,7 +166,7 @@ function makeLight(track) {
   // Eyes and cameras get used to coloured light, but only part of the way.
   const lit = light.color.clone().multiplyScalar(light.dir.y).add(light.ambient);
   const grey = lit.r * 0.2126 + lit.g * 0.7152 + lit.b * 0.0722;
-  post.grade.white.setRGB(...['r', 'g', 'b'].map((k) => (grey / lit[k]) ** (p.night ? 0 : 0.42)));
+  post.grade.white.setRGB(...['r', 'g', 'b'].map((k) => (grey / lit[k]) ** (p.night ? 0 : 0.12)));
   Object.assign(post.grade, { exposure: g.exposure * (p.night ? 1.75 : 1), sat: g.sat, contrast: g.contrast });
   post.grade.warm.set(g.warm);
   post.grade.cool.set(g.cool);
@@ -261,7 +261,7 @@ function addDriver(player, { rival = false, levels = save.levels, lat = 0, idx }
   const { track } = game;
   const car = new Car(track, levels);
   car.place(idx ?? track.startIdx - 2, lat);
-  const model = new CarModel(rival ? RIVAL_LOOK(save.fitted.paint) : lookFor(), { env: game.env.texture, sheet: input.coarse ? 1024 : 2048, mud: track.palette.dust, night: !!track.palette.night });
+  const model = new CarModel(rival ? RIVAL_LOOK(save.fitted.paint) : lookFor(), { env: game.env.texture, sheet: input.coarse ? 1024 : 2048, mud: track.palette.dust, night: !!track.palette.night, region: track.stage.region, wet: game.world.wet });
   if (track.palette.night) model.addHeadlight(!input.coarse);
   scene.add(model.root);
   const p = track.palette;

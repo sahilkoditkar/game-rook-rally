@@ -117,7 +117,7 @@ const FINISH = /* glsl */ `
     c*=mix(cool,warm,smoothstep(.0,.75,l));
     c=clamp(c,0.,1.);
     c=mix(c,c*c*(3.-2.*c),contrast);
-    vec2 q=vUv-.5; c*=1.-dot(q,q)*.42;
+    vec2 q=vUv-.5; c*=1.-dot(q,q)*.2;
     c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
     c+=(grain-.5)*.014;
     gl_FragColor=vec4(c,1.);
@@ -258,7 +258,7 @@ export class Post {
     f.shade.value = this.shadeB.texture;
     f.shafts.value = this.rayA.texture;
     f.px.value.set(1 / this.w, 1 / this.h);
-    f.ao.value = q.ao ? 0.85 : 0;
+    f.ao.value = q.ao ? 0.7 : 0;
     f.rays.value = rays > 0.01 ? rays : 0;
     f.rayColor.value.copy(this.sun.color);
     f.bloom.value = 0.11;

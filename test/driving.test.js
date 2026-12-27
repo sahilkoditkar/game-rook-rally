@@ -14,7 +14,7 @@ for (const s of STAGES) {
     assert.ok(r.finished);
     assert.equal(r.missed, 0);
     assert.equal(r.resets, 0);
-    assert.ok(r.total > 40 && r.total < 200, `${r.total}`);
+    assert.ok(r.total > 40 && r.total < 240, `${r.total}`);
   });
 }
 
@@ -83,7 +83,7 @@ test('auto accelerate only touches the pedals, and gets round every stage', () =
       car.step(STEP, out);
       car.events.length = 0;
     }
-    assert.ok(time < 220, `${s.id} took ${time}`);
+    assert.ok(time < 260, `${s.id} took ${time}`);
   }
 });
 

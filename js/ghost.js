@@ -13,7 +13,8 @@ export const TICKS_PER_FRAME = Math.round(1 / STEP / RATE);
 const FRAME = 12;
 const HEAD = 24;
 const VERSION = 1;
-const KEY = (id) => `rook-rally-ghost-${id}`;
+const PREFIX = 'rook-rally-ghost-';
+const KEY = ({ id, road = 1 }) => PREFIX + id + (road > 1 ? `-road${road}` : '');
 
 export class GhostRecorder {
   constructor() {
@@ -134,10 +135,10 @@ export function saveGhost(stage, text) {
     if (stage.daily) {
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (k?.startsWith(KEY('daily-')) && k !== KEY(stage.id)) localStorage.removeItem(k);
+        if (k?.startsWith(`${PREFIX}daily-`) && k !== KEY(stage)) localStorage.removeItem(k);
       }
     }
-    localStorage.setItem(KEY(stage.id), text);
+    localStorage.setItem(KEY(stage), text);
   } catch {
     // Storage is full or blocked: play on without a ghost.
   }
@@ -145,7 +146,7 @@ export function saveGhost(stage, text) {
 
 export function loadGhost(track) {
   try {
-    const text = localStorage.getItem(KEY(track.stage.id));
+    const text = localStorage.getItem(KEY(track.stage));
     return text ? new Ghost(text, track) : null;
   } catch {
     return null;
@@ -156,7 +157,7 @@ export function wipeGhosts() {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k?.startsWith(KEY(''))) localStorage.removeItem(k);
+      if (k?.startsWith(PREFIX)) localStorage.removeItem(k);
     }
   } catch {
     // Nothing to clear.

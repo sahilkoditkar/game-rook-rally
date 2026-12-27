@@ -66,9 +66,9 @@ const TILE = /* glsl */ `
       vec3 s=stones(u,46.,.3,.36); if(s.x>0.){ h=max(h,.42+s.x*.55); c=mix(c,vec3(.55,.56,.57)*(.85+.25*s.y),.75); }
       s=stones(u+.4,62.,.05,.25); if(s.x>0.) c=mix(c,vec3(.24,.22,.21),.75*smoothstep(1.,.6,s.z));
     } else if(kind==7){ // tarmac
-      float g=fb(u,4.,5); vec3 s=stones(u,110.,.95,.55); h=.35+s.x*.5+g*.08; c=vec3(.47,.475,.48)*(.72+.3*g+.34*s.y*smoothstep(1.,.4,s.z));
-      if(s.y>.93) c=vec3(.75,.73,.68);
-      vec2 q=u+vec2(fb(u,8.,4),fb(u+.5,8.,4))*.08; float k=smoothstep(.028,.0,cracks(q,3.))*smoothstep(.46,.6,fb(u+.2,3.,3)); h-=.32*k; c*=1.-.62*k;
+      float g=fb(u,4.,5); vec3 s=stones(u,110.,.95,.55); h=.35+s.x*.5+g*.08; c=vec3(.47,.475,.48)*(.82+.2*g+.17*s.y*smoothstep(1.,.4,s.z));
+      if(s.y>.95) c=vec3(.62,.61,.58);
+      vec2 q=u+vec2(fb(u,8.,4),fb(u+.5,8.,4))*.08; float k=smoothstep(.018,.0,cracks(q,3.))*smoothstep(.54,.66,fb(u+.2,3.,3)); h-=.2*k; c*=1.-.4*k;
     } else if(kind==8){ // cinder: sharp dark chips
       float g=fb(u,5.,5); h=.25+g*.25; c=vec3(.5,.49,.49)*(.55+g*.7);
       for(int k=0;k<3;k++){ float n=20.+float(k)*17.; vec3 s=stones(u+float(k)*.27,n,.62,.44); float fl=floor(s.x*7.)/7.*.5+s.x*.5; if(s.x>0.&&.28+fl*.9>h){ h=.28+fl*.9; c=vec3(.52,.5,.5)*(.42+s.y*.95); } }
@@ -83,13 +83,13 @@ const TILE = /* glsl */ `
   void main(){ gl_FragColor=surface(vUv); }`;
 
 const BUMPS = /* glsl */ `
-  uniform sampler2D src; uniform float px,tall; uniform vec2 shine;
+  uniform sampler2D src; uniform float px,tall,dip; uniform vec2 shine;
   float H(vec2 o){ return texture2D(src,vUv+o*px).a; }
   void main(){
     float h=H(vec2(0.)); vec2 g=vec2(H(vec2(1,0))-H(vec2(-1,0)),H(vec2(0,1))-H(vec2(0,-1)))*.5*tall/px;
     float wide=0.; for(int i=0;i<12;i++){ float a=float(i)*2.4,r=1.5+float(i)*1.1; wide+=H(vec2(cos(a),sin(a))*r); } wide/=12.;
     vec3 n=normalize(vec3(-g,1.));
-    float ao=clamp(1.-(wide-h)*2.6,.25,1.);
+    float ao=clamp(1.-(wide-h)*dip,.25,1.);
     gl_FragColor=vec4(n.xy*.5+.5,mix(shine.x,shine.y,clamp(h*1.2,0.,1.)),ao);
   }`;
 const COPY = 'uniform sampler2D src; void main(){ gl_FragColor=texture2D(src,vUv); }';
@@ -98,7 +98,7 @@ const COPY = 'uniform sampler2D src; void main(){ gl_FragColor=texture2D(src,vUv
 // are. shine: roughness in the dips and on the tops.
 const GRASS = { kind: 0, size: 2.6, tall: 0.07, shine: [0.95, 0.8] };
 const EARTH = { kind: 1, size: 3.4, tall: 0.05, shine: [0.95, 0.85] };
-const ROCK = { kind: 2, size: 6, tall: 0.075, shine: [0.95, 0.78] };
+const ROCK = { kind: 2, size: 6, tall: 0.21, shine: [0.95, 0.78] };
 const LITTER = { kind: 9, size: 2.8, tall: 0.05, shine: [0.95, 0.85] };
 const SAND = { kind: 4, size: 4.2, tall: 0.028, shine: [0.9, 0.95] };
 const SNOW = { kind: 5, size: 5, tall: 0.05, shine: [0.75, 0.6] };
@@ -108,7 +108,7 @@ const SETS = {
   forest: [GRASS, EARTH, ROCK, { kind: 3, size: 3, tall: 0.045, shine: [0.95, 0.84] }, LITTER],
   desert: [SAND, { ...EARTH, seed: 3 }, ROCK, { ...EARTH, kind: 3, size: 3.6, tall: 0.026, seed: 5 }, SAND],
   snow: [SNOW, { ...SNOW, kind: 6, size: 3.6 }, ROCK, { kind: 6, size: 3.2, tall: 0.03, shine: [0.55, 0.75] }, SNOW],
-  coast: [GRASS, { ...EARTH, seed: 7 }, ROCK, { kind: 7, size: 2.6, tall: 0.016, shine: [0.92, 0.72] }, SAND],
+  coast: [GRASS, { ...EARTH, seed: 7 }, ROCK, { kind: 7, size: 2.6, tall: 0.009, shine: [0.92, 0.76] }, SAND],
   peaks: [CINDER, { ...CINDER, size: 3.4, seed: 4 }, ROCK, { ...CINDER, size: 2.1, tall: 0.035, seed: 9 }, { ...EARTH, seed: 2 }],
 };
 
@@ -127,7 +127,7 @@ export function paintGround(renderer, region, size) {
     const rough = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
     const tile = pass(TILE, { kind: { value: 0 }, seed: { value: 0 } });
     const copy = pass(COPY, { src: { value: rough.texture } });
-    const bump = pass(BUMPS, { src: { value: rough.texture }, px: { value: 1 / size }, tall: { value: 1 }, shine: { value: new THREE.Vector2() } });
+    const bump = pass(BUMPS, { src: { value: rough.texture }, px: { value: 1 / size }, tall: { value: 1 }, dip: { value: 1 }, shine: { value: new THREE.Vector2() } });
     set.forEach((s, i) => {
       tile.uniforms.kind.value = s.kind;
       tile.uniforms.seed.value = s.seed ?? 0;
@@ -135,7 +135,8 @@ export function paintGround(renderer, region, size) {
       // Only shrink copies of the tiles once, after the last layer is in.
       colour.texture.generateMipmaps = bumps.texture.generateMipmaps = i === set.length - 1;
       paintPass(renderer, copy, colour, i);
-      bump.uniforms.tall.value = s.tall / s.size * 5.5;
+      bump.uniforms.tall.value = s.tall / s.size * 1.7;
+      bump.uniforms.dip.value = s === ROCK ? 2.6 : 1.4;
       bump.uniforms.shine.value.set(...s.shine);
       paintPass(renderer, bump, bumps, i);
     });
@@ -272,6 +273,7 @@ export function roadMaterial(ground, c, { hw, tarmac = false, snowy = false, wet
         float pool = 0.;
         #ifdef TARMAC
           s.c *= roadC * ( .86 + .28 * broad );
+          s.n *= .5; // rolled flat
           // Tyres polish two lanes each way; oil and patches darken others.
           float worn = exp( -pow( ( abs( side - hw * .48 ) - .78 ) * 2.2, 2. ) );
           s.c *= 1. - .2 * worn * ( .6 + .6 * streak ); s.r = mix( s.r, .62, worn * .5 );
@@ -293,7 +295,7 @@ export function roadMaterial(ground, c, { hw, tarmac = false, snowy = false, wet
           #ifdef SNOWY
             // Polished to ice where the wheels run.
             float ice = saturate( rut * 1.3 - .15 ) * smoothstep( .3, .6, vnoise( vec2( x * 1.4, z * .11 ) ) + .1 );
-            s.c = mix( s.c, rutC * vec3( .72, .86, 1. ), ice * .75 ); s.r = mix( s.r, .16, ice ); s.n *= 1. - .75 * ice;
+            s.c = mix( s.c, rutC * vec3( .72, .86, 1. ), ice * .75 ); s.r = mix( s.r, .3, ice ); s.n *= 1. - .75 * ice;
           #else
             s.r = mix( s.r, .72, rut * .6 );
             soak = max( soak, wet * rut );

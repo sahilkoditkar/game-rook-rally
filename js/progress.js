@@ -63,7 +63,8 @@ export function simulate(track, { levels, pace = 1, onStep } = {}) {
 
 // ------------------------------------------------------------------- saving
 
-const KEY = 'rook-rally-save-v1';
+const KEY = 'rook-rally-save-v2';
+const OLD_KEY = 'rook-rally-save-v1';
 const fresh = () => ({
   best: {}, // stage id -> { time, medal }
   rallies: {}, // region -> best combined time
@@ -81,12 +82,19 @@ export const save = load();
 function load() {
   const base = fresh();
   try {
-    const raw = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null');
+    const now = globalThis.localStorage?.getItem(KEY);
+    const raw = JSON.parse(now ?? globalThis.localStorage?.getItem(OLD_KEY) ?? 'null');
     if (!raw || typeof raw !== 'object') return base;
     for (const k in base) {
       if (raw[k] == null) continue;
       const nested = base[k] && typeof base[k] === 'object' && !Array.isArray(base[k]);
       base[k] = nested ? { ...base[k], ...raw[k] } : raw[k];
+    }
+    // Version 1 is from before the second and third stages were made longer.
+    // Credits and parts carry over; times on roads that have gone do not.
+    if (!now) {
+      for (const s of STAGES) if (s.road) delete base.best[s.id];
+      base.rallies = {};
     }
   } catch {
     // Storage can be blocked or damaged; the game still plays, it just forgets.

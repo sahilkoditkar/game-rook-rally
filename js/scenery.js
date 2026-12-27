@@ -370,7 +370,10 @@ export class World {
       snow: this.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, envMapIntensity: 0.4 })),
       sign: this.keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, envMapIntensity: 0.9 })),
       crowd: this.keep(inject(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, envMapIntensity: 0.3 }), 'crowd', {
-        uniforms: { t: time }, vertPars: 'uniform float t;',
+        // With the sun behind them people turn to black shapes, so their own
+        // colours always show a little.
+        uniforms: { t: time, fill: { value: this.light.ambient.clone().multiplyScalar(0.16) } }, vertPars: 'uniform float t;', fragPars: 'uniform vec3 fill;',
+        frag: [['color_fragment', 'totalEmissiveRadiance += diffuseColor.rgb * fill;']],
         vert: [['begin_vertex', `
           { float ph = instanceMatrix[3].x*3.1+instanceMatrix[3].z*1.7;
             float hop = max(0., sin(t*(4.+fract(ph)*3.)+ph)); transformed.y += hop*hop*.16;

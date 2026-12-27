@@ -476,17 +476,22 @@ function shell() {
 
 /**
  * Road dirt that builds up as you drive, thickest low down and at the back.
+ * splash is this run's own luck: where its pattern starts (x, y), which side
+ * catches more (z) and how big the splats are (w).
  * Also marks the car in the picture's alpha, so motion blur leaves it sharp.
  */
 function grubby(mat, key, grime, own = '') {
   return inject(mat, key, {
     uniforms: grime, vertPars: 'varying vec3 vBody;', vert: [['begin_vertex', 'vBody = position;']],
-    fragPars: `varying vec3 vBody; uniform vec3 mud; uniform float grimeLevel; float grime; ${NOISE}`,
+    fragPars: `varying vec3 vBody; uniform vec3 mud; uniform vec4 splash; uniform float grimeLevel; float grime; ${NOISE}`,
     frag: [
       ['color_fragment', `
-        { vec2 q = abs( normalize( cross( dFdx( vBody ), dFdy( vBody ) ) ).x ) > .5 ? vBody.zy : vBody.xz + vBody.y * .6;
-          float low = smoothstep( .95, .12, vBody.y ), back = smoothstep( .6, -2.1, vBody.z );
-          float spat = vnoise( q * vec2( 5., 7. ) ) * .55 + vnoise( q * 23. ) * .3 + vnoise( q * 61. ) * .15;
+        { // The two sides of the car each get a pattern of their own.
+          vec2 q = abs( normalize( cross( dFdx( vBody ), dFdy( vBody ) ) ).x ) > .5 ? vBody.zy + step( 0., vBody.x ) * 13. : vBody.xz + vBody.y * .6 + 29.;
+          q += splash.xy;
+          float splat = vnoise( q * vec2( 1.3, 1.9 ) * splash.w ) - .5, lean = splash.z * vBody.x;
+          float low = smoothstep( .95, .12, vBody.y - splat * .5 - lean * .16 ), back = smoothstep( .6, -2.1, vBody.z - splat * 1.4 );
+          float spat = vnoise( q * vec2( 5., 7. ) * splash.w ) * .55 + vnoise( q * 23. ) * .3 + vnoise( q * 61. ) * .15 - splat * .3 - lean * .08;
           grime = grimeLevel * smoothstep( .62, .3, spat - ( low * .55 + back * .22 - .18 ) );
           grime = clamp( grime * ( .35 + .75 * low + .3 * back ), 0., .93 );
           diffuseColor.rgb = mix( diffuseColor.rgb, mud * ( .7 + .6 * vnoise( q * 90. ) ), grime ); }`],
@@ -518,7 +523,9 @@ export class CarModel {
   constructor(look, { ghost = false, env = null, sheet = 2048, mud = '#8a7355', night = false } = {}) {
     this.ghost = ghost;
     this.night = night;
-    this.grime = { mud: { value: new THREE.Color(mud).multiplyScalar(0.62) }, grimeLevel: { value: 0.06 } };
+    // A new car, and so a new pattern of mud, for every run. Only looks depend on it.
+    const r = Math.random;
+    this.grime = { mud: { value: new THREE.Color(mud).multiplyScalar(0.62) }, grimeLevel: { value: 0.06 }, splash: { value: new THREE.Vector4(r() * 40, r() * 40, r() * 2 - 1, 0.75 + r() * 0.6) } };
     this.travelled = 0;
     this.sheet = sheet;
     this.root = new THREE.Group();

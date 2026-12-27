@@ -300,6 +300,7 @@ export function roadMaterial(ground, c, { hw, tarmac = false, snowy = false, wet
             pool = wet * smoothstep( .52, .66, rut * .55 + vnoise( p * .42 + 7. ) * .62 - s.h * .28 );
           #endif
         #endif
+        s.n /= 1. + .85 * length( s.n ); // or every stone has a black hole beside it
         s.c *= 1. - .42 * soak; s.r = mix( s.r, .4, soak * .8 );
         s.c = mix( s.c, s.c * .45, pool ); s.r = mix( s.r, .03, pool ); s.n *= 1. - pool * .97; s.ao = mix( s.ao, 1., pool );
         // Past its edge the road turns into the verge, matching the land there.
@@ -309,7 +310,7 @@ export function roadMaterial(ground, c, { hw, tarmac = false, snowy = false, wet
           out_ = smoothstep( hw - .14, hw + .1, side + ( vnoise( p * 1.9 ) - .5 ) * .3 );
           #endif
           s = mixSkin( s, v, out_ ); }
-        diffuseColor.rgb = s.c * mix( 1., s.ao, .8 ) * mix( 1., .8, wet );
+        diffuseColor.rgb = s.c * mix( 1., max( s.ao, .45 ), .55 ) * mix( 1., .8, wet );
         worldBump = normalize( normalize( vUp ) + vec3( s.n.x, 0., s.n.y ) ); bumpRough = s.r;
       }`],
       ...APPLY,

@@ -7,8 +7,8 @@
 // trees, plain trees, photographs of trees and undergrowth are drawn to.
 // rings: grass, as [clumps, metres across, blades in each, height].
 export const LEVELS = [
-  { name: 'Low', ratio: 0.8, shadow: 1024, wide: 0, samples: 0, ao: 0, blur: 0, rays: false, view: { near: 14, mid: 55, far: 420, low: 45 }, rings: [[2400, 42, 4, 1]] },
-  { name: 'Medium', ratio: 1.15, shadow: 1536, wide: 1024, samples: 2, ao: 0, blur: 0, rays: true, view: { near: 22, mid: 85, far: 650, low: 80 }, rings: [[6000, 46, 5, 1], [3000, 120, 4, 1.15]] },
+  { name: 'Low', ratio: 0.8, shadow: 1024, wide: 0, samples: 0, ao: 0, blur: 0, rays: false, view: { near: 16, mid: 60, far: 420, low: 45 }, rings: [[2400, 42, 4, 1]] },
+  { name: 'Medium', ratio: 1.15, shadow: 1536, wide: 1024, samples: 2, ao: 0, blur: 0, rays: true, view: { near: 30, mid: 90, far: 650, low: 80 }, rings: [[6000, 46, 5, 1], [3000, 120, 4, 1.15]] },
   { name: 'High', ratio: 1.5, shadow: 2048, wide: 2048, samples: 4, ao: 8, blur: 7, rays: true, view: { near: 42, mid: 135, far: 950, low: 130 }, rings: [[15000, 52, 6, 1], [10000, 150, 5, 1.2]] },
   { name: 'Ultra', ratio: 2, shadow: 4096, wide: 2048, samples: 4, ao: 12, blur: 10, rays: true, view: { near: 70, mid: 190, far: 1250, low: 180 }, rings: [[30000, 60, 7, 1], [22000, 180, 6, 1.25]] },
 ];

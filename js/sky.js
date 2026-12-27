@@ -274,10 +274,13 @@ export function makeMountains({ track, near, far, low, light, ambient, dir }) {
         c=c*(sunLight*max(dot(nn,dir),0.)+ambient*(.6+.4*nn.y))/3.14159;
         float v=length(p.xz-vec2(480.,1980.));
         c+=lava*vec3(5.,1.1,.18)*smoothstep(125.,70.,v)*step(300.,p.y);
-        c+=lava*vec3(4.,.8,.12)*smoothstep(.035,.0,abs(vnoise(vec2(atan(p.x-480.,p.z-1980.)*3.5,p.y*.012))-.5))*smoothstep(520.,120.,v)*smoothstep(120.,480.,p.y);
+        // Streams run down from the crater, wandering as they go.
+        float turn=atan(p.x-480.,p.z-1980.), run=turn*4.5+(vnoise(vec2(p.y*.011,3.))-.5)*1.7+(vnoise(vec2(p.y*.045,turn*2.))-.5)*.45;
+        float reach=smoothstep(.1,.75,vnoise(vec2(floor(run/3.14159+.5)*7.3,1.))+(p.y-300.)/520.);
+        c+=lava*vec3(4.5,.85,.12)*smoothstep(.13,.0,abs(sin(run)))*reach*step(v,620.);
         // Haze lies thickest at the foot and with distance.
         vec3 view=normalize(p);
-        float h=mix(.5,.8,clamp(k,0.,1.)); h=mix(1.,h,smoothstep(-40.,tall*.42,p.y));
+        float h=mix(.5,.8,clamp(k,0.,1.))*(1.-.36*lava); h=mix(1.,h,smoothstep(-40.,tall*.42,p.y));
         c=mix(c,low+glowAt(view),h);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

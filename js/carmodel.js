@@ -497,6 +497,9 @@ function grubby(mat, key, grime, own = '') {
   });
 }
 /** Unlit parts need the same mark. */
+// three.js shares one shadow material between all plain things, and hands it the
+// car's livery; it then holds on to that picture after the car has gone.
+const bodyDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
 const sharp = (mat) => inject(mat, 'sharp', { frag: [['dithering_fragment', 'gl_FragColor.a = 0.;']] });
 
 /** A beam of light in dusty air. */
@@ -529,7 +532,7 @@ export class CarModel {
       const std = (key, o) => grubby(new THREE.MeshStandardMaterial({ envMap: env, vertexColors: true, ...o }), key, this.grime);
       this.mats = {
         body: grubby(
-          new THREE.MeshPhysicalMaterial({ envMap: env, envMapIntensity: 1.15, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.03, bumpScale: 5, shadowSide: THREE.DoubleSide }),
+          new THREE.MeshPhysicalMaterial({ envMap: env, envMapIntensity: 0.65, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.03, bumpScale: 5, shadowSide: THREE.DoubleSide }),
           'body', this.grime, 'material.clearcoat *= 1. - grime;',
         ),
         trim: std('trim', { roughness: 0.42, metalness: 0.15, envMapIntensity: 0.9 }),
@@ -562,7 +565,11 @@ export class CarModel {
       if (ghost) m.renderOrder = 4;
       return m;
     };
-    for (const geo of shell()) this.chassis.add(mesh(geo, mats.body, { shared: true }));
+    for (const geo of shell()) {
+      const m = mesh(geo, mats.body, { shared: true });
+      m.customDepthMaterial = bodyDepth;
+      this.chassis.add(m);
+    }
     this.wheelGeo = wheelGeometry(look.wheels);
     this.owned.push(this.wheelGeo);
     if (!ghost) {

@@ -223,7 +223,7 @@ export class AirBits {
     const look = {
       snow: { n: 1400, color: '#ffffff', size: 0.075, fall: 1.9, drift: 0.9, alpha: 0.85 },
       leaves: { n: 170, color: '#b98f3a', size: 0.13, fall: 0.8, drift: 1.6, alpha: 0.75 },
-      embers: { n: 260, color: '#ff9550', size: 0.06, fall: -0.7, drift: 1.2, alpha: 0.9 },
+      embers: { n: 260, color: '#ff9550', size: 0.042, fall: -0.7, drift: 1.2, alpha: 0.9 },
     }[kind];
     const pos = new Float32Array(look.n * 3);
     for (let i = 0; i < pos.length; i++) pos[i] = Math.random() * 40;

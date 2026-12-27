@@ -155,7 +155,7 @@ function makeLight(track) {
   const power = p.night ? p.light * 0.62 : p.light * 1.8 * (1 + 0.35 * (1 - Math.min(1, el / 0.7)));
   const light = (game.light = {
     dir: at(el), sky: at(p.sunEl), color: new THREE.Color(p.sun).lerp(white, 0.2).multiplyScalar(power),
-    ambient: new THREE.Color(p.skyTop).lerp(new THREE.Color(p.skyLow), 0.45).lerp(white, 0.12).multiplyScalar(p.ambient * (p.night ? 0.8 : 1.35)),
+    ambient: new THREE.Color(p.skyTop).lerp(new THREE.Color(p.skyLow), 0.45).lerp(white, 0.12).multiplyScalar(p.ambient * (p.night ? 0.85 : 1.6)),
   });
   hemi.color.copy(light.ambient);
   hemi.groundColor.set(p.groundA).lerp(new THREE.Color(p.skyLow), 0.2).multiplyScalar(p.ambient * (p.night ? 0.5 : 0.62));

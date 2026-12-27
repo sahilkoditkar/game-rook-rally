@@ -64,6 +64,8 @@ const SUN = /* glsl */ `
 		reflectedLight.directDiffuse += leaf * diffuseColor.rgb * glowing * ( through * 1.5 + 0.12 ) * ( 1.0 - 0.5 * saturate( facing ) );
 	}
 	#else
+	// Bumps must not catch the sun on a slope that faces away from it.
+	directLight.color *= smoothstep( -0.02, 0.2, dot( nonPerturbedNormal, directLight.direction ) );
 	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 	#endif
 #endif

@@ -312,12 +312,12 @@ function pine(c, seed, h, w, level, snowy) {
   const bare = h * 0.15;
   const lean = rng.range(-0.02, 0.02) * h;
   g.tube([[0, -0.4, 0], [lean * 0.3, h * 0.45, 0], [lean, h * 0.97, 0]], [h * 0.021, h * 0.014, 0.02], level ? 4 : 8, mix(c.bark, new THREE.Color('#7a6a5c'), 0.3), 0.3);
-  const whorls = level ? 11 : 21;
+  const whorls = level ? 16 : 22;
   for (let i = 0; i < whorls; i++) {
     const f = i / (whorls - 1);
     const y = lerp(bare, h * 0.965, f ** 0.92);
     const reach = w * ((1 - f) ** 0.82 + 0.05) * (i === 0 ? 0.8 : 1);
-    const n = Math.round(lerp(level ? 7 : 9, level ? 4 : 5, f));
+    const n = Math.round(lerp(level ? 6 : 9, level ? 4 : 5, f));
     for (let b = 0; b < n; b++) {
       const a = (b / n) * TAU + i * 2.4 + rng.range(-0.25, 0.25);
       const l = reach * rng.range(0.8, 1.16);
@@ -326,7 +326,7 @@ function pine(c, seed, h, w, level, snowy) {
       const at = (t, dy) => [lean * (y / h) + s * l * t, y + dy * l + rng.range(-0.02, 0.02) * l, k * l * t];
       const spine = level ? [at(0.02, 0), at(1, rise * 0.7 - 0.36)] : [at(0.02, 0), at(0.55, rise * 0.55 - 0.08), at(1.02, rise * 0.7 - 0.36)];
       const col = snowy ? new THREE.Color(1, 1, 1).multiplyScalar(rng.range(0.82, 1.02)) : mix(c.leafA, c.leafB, clamp(f * 0.6 + rng.range(-0.15, 0.35), 0, 1));
-      g.frond(spine, [k, 0, -s], l * (level ? 0.66 : 0.56), l * 0.34, BRANCH, col, {
+      g.frond(spine, [k, 0, -s], l * (level ? 0.72 : 0.58), l * 0.34, BRANCH, col, {
         shade: [0.34 + f * 0.25, 0.95 + f * 0.25], move: [0.1 + f * 0.3, 0.5 + f * 0.5],
         normal: (q) => [q[0] * 1.1, reach * 0.55 + (snowy ? reach * 0.4 : 0), q[2] * 1.1],
       });

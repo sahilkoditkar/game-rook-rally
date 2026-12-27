@@ -1,4 +1,4 @@
-// Building blocks for low-poly models: coloured primitives that merge into one
+// Building blocks for models: coloured primitives that merge into one
 // geometry with vertex colours.
 
 import * as THREE from '../vendor/three.module.min.js';

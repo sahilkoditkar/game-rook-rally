@@ -44,7 +44,10 @@ costs 5 seconds and a reset costs 2.
 | `js/progress.js`, `js/economy.js` | Par, medals, saving, credits, garage |
 | `js/ghost.js` | Recording and replaying your best run |
 | `js/assist.js`, `js/tutorial.js` | Auto accelerate, first-race tips |
-| `js/scenery.js`, `js/shapes.js`, `js/carmodel.js`, `js/effects.js` | Everything you see |
+| `js/scenery.js`, `js/props.js`, `js/shapes.js` | Turns a stage into land, road, sea and roadside things |
+| `js/materials.js`, `js/foliage.js`, `js/sky.js` | What it is made of: ground painted on the graphics chip, trees and grass, clouds and mountains |
+| `js/carmodel.js`, `js/effects.js` | The car, its paint and dirt; dust, tyre marks, snow and embers |
+| `js/gfx.js`, `js/post.js` | How it is lit and filmed: one sun, fog, glow, corner shading, motion blur, film colour |
 | `js/audio.js` | Everything you hear, music included |
 | `js/input.js`, `js/hud.js`, `js/ui.js`, `js/camera.js`, `js/quality.js` | Controls, screens, cameras, automatic graphics level |
 
@@ -52,6 +55,11 @@ Par times are not typed in anywhere. The autopilot drives each stage in the
 standard car when it is first opened, and medals are set from its time. The
 physics must therefore stay deterministic: use `makeRng`, never `Math.random`,
 in anything that can change a time, and leave tuning level 0 at exactly 1.
+
+The graphics have four levels, set out in `js/quality.js`. On Automatic the
+game starts at High (Medium on phones), steps down when frames take too long
+and tries again when there is room. `js/gfx.js` rewrites parts of three.js's
+own shaders by name, so check it first after updating three.js.
 
 ## Working on it
 

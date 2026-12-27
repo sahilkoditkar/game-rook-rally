@@ -9,7 +9,12 @@ import { pass, paintPass, NOISE } from './gfx.js';
 const DEPTH = /* glsl */ `
   uniform sampler2D depth; uniform vec4 proj; uniform vec2 clip;
   float viewZ(vec2 uv){ float d=texture2D(depth,uv).x; return clip.x*clip.y/(clip.y-d*(clip.y-clip.x)); }
-  vec3 viewAt(vec2 uv,float z){ return vec3((uv*2.-1.+proj.zw)*z/proj.xy,-z); }`;
+  vec3 viewAt(vec2 uv,float z){ return vec3((uv*2.-1.+proj.zw)*z/proj.xy,-z); }
+  // The middle of the pixel that a depth is read from. These passes are half
+  // size, so they land on the join between pixels, where rounding can go either
+  // way: a place and its depth must come from the same one, or flat ground
+  // seems to tilt and a dark line runs right across the picture.
+  vec2 whole(vec2 uv){ vec2 n=vec2(textureSize(depth,0)); return (floor(uv*n)+.5)/n; }`;
 
 const DOWN = /* glsl */ `
   uniform sampler2D src; uniform vec2 px; uniform float knee;
@@ -38,21 +43,22 @@ const SHADE = /* glsl */ `
   ${DEPTH}
   uniform vec2 px;
   void main(){
-    float z=viewZ(vUv);
+    vec2 at=whole(vUv);
+    float z=viewZ(at);
     if(z>140.){ gl_FragColor=vec4(1.); return; }
-    vec3 p=viewAt(vUv,z);
+    vec3 p=viewAt(at,z);
     // The nearer neighbour each way gives a clean edge.
-    vec2 ex=vec2(px.x,0.),ey=vec2(0.,px.y);
-    float zl=viewZ(vUv-ex),zr=viewZ(vUv+ex),zd=viewZ(vUv-ey),zu=viewZ(vUv+ey);
-    vec3 dx=abs(zl-z)<abs(zr-z)?p-viewAt(vUv-ex,zl):viewAt(vUv+ex,zr)-p;
-    vec3 dy=abs(zd-z)<abs(zu-z)?p-viewAt(vUv-ey,zd):viewAt(vUv+ey,zu)-p;
+    vec2 l=whole(at-vec2(px.x,0.)),r=whole(at+vec2(px.x,0.)),b=whole(at-vec2(0.,px.y)),t=whole(at+vec2(0.,px.y));
+    float zl=viewZ(l),zr=viewZ(r),zb=viewZ(b),zt=viewZ(t);
+    vec3 dx=abs(zl-z)<abs(zr-z)?p-viewAt(l,zl):viewAt(r,zr)-p;
+    vec3 dy=abs(zb-z)<abs(zt-z)?p-viewAt(b,zb):viewAt(t,zt)-p;
     vec3 n=normalize(cross(dx,dy));
     float reach=min(.75*proj.y/z*.5,.12);
     vec2 cell=mod(gl_FragCoord.xy,4.);
     float turn=fract(dot(floor(cell),vec2(.25,.0625))+.03)*6.2832, sum=0.;
     for(int i=0;i<TAPS;i++){
       float f=(float(i)+.6)/float(TAPS), a=turn+float(i)*2.39996;
-      vec2 uv=vUv+vec2(cos(a),sin(a))*f*reach*vec2(proj.x/proj.y,1.);
+      vec2 uv=whole(at+vec2(cos(a),sin(a))*f*reach*vec2(proj.x/proj.y,1.));
       vec3 v=viewAt(uv,viewZ(uv))-p;
       float vv=dot(v,v);
       sum+=max(0.,dot(v,n)-.012*z*.1-.015)/(vv+.03)*smoothstep(1.7,.2,vv);

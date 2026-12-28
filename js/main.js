@@ -2,7 +2,7 @@
 // race, finish) and the main loop.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { Track, STAGES, REGIONS, SPACING, regionStages, stageById, dailyStage } from './track.js';
+import { Track, STAGES, REGIONS, SPACING, regionStages, stageById } from './track.js';
 import { Car, STEP, autopilot, bumpCars } from './car.js';
 import { CarModel } from './carmodel.js';
 import { patchShaders, time } from './gfx.js';
@@ -11,7 +11,7 @@ import { World } from './scenery.js';
 import { Puffs, WheelDust, TyreMarks, AirBits, airLight } from './effects.js';
 import { RunRules, MISS_PENALTY, RESET_PENALTY } from './rules.js';
 import { NoteReader } from './notes.js';
-import { save, persist, wipe, parTime, recordRun, recordRally } from './progress.js';
+import { save, persist, wipe, parTime, recordRun, recordDrift, recordRally } from './progress.js';
 import { payFor, payForRally, bank, buyUpgrade, takePart, owns, itemFor, lookFor, RIVAL_LOOK, UPGRADES } from './economy.js';
 import { GhostRecorder, saveGhost, loadGhost, wipeGhosts } from './ghost.js';
 import { autoAccelerate } from './assist.js';
@@ -21,7 +21,8 @@ import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { ChaseCam, ShowCam } from './camera.js';
-import { localDate, clamp } from './util.js';
+import { DriftScore, driftResult, driftTargets } from './drift.js';
+import { clamp } from './util.js';
 import * as ui from './ui.js';
 
 const STUCK_TIME = 2.5; // seconds pinned in place before auto accelerate resets
@@ -29,6 +30,8 @@ const STUCK_TIME = 2.5; // seconds pinned in place before auto accelerate resets
 const $ = (s) => document.querySelector(s);
 const canvas = $('#view');
 const settings = () => save.settings;
+/** Is this mode scored on sliding? */
+const drifting = () => game.mode === 'drift' || (game.mode === 'duel' && game.duel === 'drift');
 /** Auto accelerate: the player's choice, or on by default for thumbs. */
 const autoOn = () => (game.mode === 'duel' && input.device === 'touch') || (settings().auto ?? input.coarse);
 const buzz = (ms) => {
@@ -74,7 +77,9 @@ scene.add(puffs.points);
 
 const game = {
   screen: 'boot', // boot, menu, garage, settings, countdown, race, finish
-  mode: 'stage', // stage, rally, daily, duel
+  mode: 'stage', // stage, rally, drift, duel
+  solo: 'stage', // the mode to come back to from Multiplayer
+  duel: 'race', // race, drift
   region: 'forest',
   stage: STAGES[0],
   tab: 'tune',
@@ -303,7 +308,6 @@ function focusMain() {
 }
 
 function selectedStage() {
-  if (game.mode === 'daily') return dailyStage(localDate());
   if (game.mode === 'rally') return regionStages(game.region)[0];
   const pick = stageById(game.pick?.[game.region]);
   return pick ?? regionStages(game.region)[0];
@@ -378,6 +382,7 @@ function startRace(stage) {
   puffs.clear();
   game.paused = false;
   const duel = game.mode === 'duel';
+  const drift = drifting();
   const { track, world } = game;
   world.resetGates();
   // A duel is about the drivers, so both get a standard car.
@@ -388,19 +393,22 @@ function startRace(stage) {
   $('#huds').className = duel ? 'two' : '';
   document.body.classList.toggle('split', duel);
   for (const d of game.drivers) {
-    d.hud = new Hud($('#huds'), track, d.player);
+    d.drift = drift ? new DriftScore(track) : null;
+    d.hud = new Hud($('#huds'), track, d.player, drift);
     d.hud.el.classList.toggle('duo', duel);
     input.bindTouch(d.hud.el, d.player);
   }
   document.body.classList.toggle('auto', autoOn());
-  game.recorder = duel ? null : new GhostRecorder();
-  game.ghost = !duel && settings().ghost ? loadGhost(track) : null;
+  // The ghost is of your fastest run, which is no use for scoring drifts against.
+  const chase = !duel && !drift;
+  game.recorder = chase ? new GhostRecorder() : null;
+  game.ghost = chase && settings().ghost ? loadGhost(track) : null;
   if (game.ghost) {
     game.ghostModel = new CarModel(lookFor(), { ghost: true });
     scene.add(game.ghostModel.root);
   }
   game.auto = autoOn();
-  game.tutorial = duel ? null : new Tutorial();
+  game.tutorial = duel ? null : new Tutorial(drift);
   game.gap = null;
   game.count = 3.6;
   game.lit = 0;
@@ -414,16 +422,26 @@ function startRace(stage) {
 function finishRace() {
   setScreen('finish');
   const { stage, par, track } = game;
+  const scores = drifting() ? game.drivers.map((d) => driftResult(d.drift, d.rules.total, par)) : null;
   if (game.mode === 'duel') {
     audio.finish(true);
-    show(ui.duelScreen({ stage, runs: game.drivers.map((d) => d.rules) }));
+    show(ui.duelScreen({ stage, runs: game.drivers.map((d) => d.rules), scores }));
     return;
   }
   const { rules } = game.drivers[0];
-  const firstDaily = !!stage.daily && save.daily?.date !== stage.daily;
+  const next = STAGES[(STAGES.indexOf(stage) + 1) % STAGES.length];
+  if (scores) {
+    const targets = driftTargets(track, par);
+    const result = recordDrift(stage, scores[0].score, targets);
+    const pay = payFor({ result, clean: rules.clean });
+    bank(pay);
+    audio.finish(!!result.gained || result.pb);
+    show(ui.driftScreen({ stage, run: scores[0], result, targets, pay, next }));
+    return;
+  }
   const result = recordRun(stage, rules.total, par);
   if (result.pb) saveGhost(stage, game.recorder.encode(rules.total));
-  const pay = payFor({ result, clean: rules.clean, stage, firstDaily });
+  const pay = payFor({ result, clean: rules.clean });
   bank(pay);
   let rally = null;
   if (game.rally) {
@@ -433,8 +451,7 @@ function finishRace() {
     rally = { driven: r.legs.length, total: r.legs.reduce((s, l) => s + l.time, 0), done: r.legs.length === stages.length, nextName: stages[r.legs.length]?.name };
   }
   audio.finish(!!result.gained || result.pb);
-  const at = STAGES.indexOf(stage);
-  show(ui.resultScreen({ stage, rules, result, par, pay, rally, next: at >= 0 ? STAGES[(at + 1) % STAGES.length] : null, track }));
+  show(ui.resultScreen({ stage, rules, result, par, pay, rally, next, track }));
 }
 
 function rallyNext() {
@@ -481,6 +498,19 @@ const actions = {
   none() {},
   mode(v) {
     game.mode = v;
+    openMenu();
+  },
+  multi() {
+    if (game.mode !== 'duel') game.solo = game.mode;
+    game.mode = 'duel';
+    openMenu();
+  },
+  solo() {
+    game.mode = game.solo;
+    openMenu();
+  },
+  duel(v) {
+    game.duel = v;
     openMenu();
   },
   region(v) {
@@ -618,7 +648,7 @@ input.onKey = (e) => {
     if (e.code === 'Escape' || (e.code === 'KeyP' && game.mode !== 'duel')) setPause(!game.paused);
     if (e.code === 'KeyC' && !game.paused) cycleCamera();
     if (e.code === 'Escape' || !game.paused) return;
-  } else if (e.code === 'Escape' && ['garage', 'settings', 'finish'].includes(game.screen)) return goBack();
+  } else if (e.code === 'Escape' && (['garage', 'settings', 'finish'].includes(game.screen) || (game.screen === 'menu' && game.mode === 'duel'))) return goBack();
   const dir = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
   if (dir && !/^(INPUT|SELECT)$/.test(document.activeElement?.tagName)) {
     e.preventDefault();
@@ -629,6 +659,7 @@ input.onKey = (e) => {
 /** Back out of a preview first, then out of the screen. */
 function goBack() {
   if (game.screen === 'garage' && game.preview) lookAt(null);
+  else if (game.screen === 'menu') actions.solo();
   else openMenu();
 }
 
@@ -682,7 +713,7 @@ function padMenu() {
     else if (p === 'start' && game.paused) setPause(false);
     else if (p === 'back') {
       if (game.paused) setPause(false);
-      else if (game.screen !== 'menu') goBack();
+      else if (game.screen !== 'menu' || game.mode === 'duel') goBack();
     }
   }
 }
@@ -709,7 +740,7 @@ function stepPhysics() {
     if (racing && !d.rules.finished && game.auto) {
       // Work on a copy: the driver's own input is only read once per frame.
       Object.assign(d.auto, d.input);
-      inp = autoAccelerate(d.car, d.auto);
+      inp = autoAccelerate(d.car, d.auto, !!d.drift);
       // Nobody is holding a throttle, so nobody would know to let go of it:
       // a car wedged against something is put back without being asked.
       d.stuck = d.car.speed < 1.2 && d.auto.throttle > 0.9 ? (d.stuck ?? 0) + STEP : 0;
@@ -725,6 +756,7 @@ function stepPhysics() {
     for (const d of drivers) {
       if (d.rules.finished) continue;
       for (const e of d.rules.step(d.car, STEP)) onRule(d, e);
+      if (d.drift && !d.rules.finished) for (const e of d.drift.step(d.car, STEP)) onDrift(d, e);
       if (game.recorder && !d.rules.finished) game.recorder.step(d.car, d.rules);
     }
   }
@@ -750,18 +782,28 @@ function onRule(d, e) {
   } else if (e.type === 'lost') resetCar(d, e.why === 'sea' ? 'In the sea' : 'Off course');
   else if (e.type === 'finish') {
     game.recorder?.push(d.car, rules);
+    if (d.drift) for (const x of d.drift.bank()) onDrift(d, x);
     hud.flash('Finish', false, 3);
     d.done = 0;
   }
 }
 
 function resetCar(d, why = 'Reset') {
+  if (d.drift) for (const x of d.drift.lose('reset')) onDrift(d, x);
   d.car.place(d.car.idx);
   d.rules.addReset();
   d.cam.snap();
   d.marks.last = null;
   d.hud.flash(`${why} +${RESET_PENALTY} s`, true);
   audio.resetCar();
+}
+
+function onDrift(d, e) {
+  if (e.type === 'link') return audio.link(e.mult);
+  d.hud.chainEnd(e);
+  if (e.type === 'bank') return audio.banked();
+  audio.chainLost();
+  buzz(60);
 }
 
 function onCar(d, e) {
@@ -957,11 +999,11 @@ function updateHud(dt, d) {
   }
   d.hud.update(dt, {
     car: d.car, rules: d.rules, notes, gap: game.gap, ghostIdx: ghost && screen === 'race' ? game.ghostAt : null, units: s.units,
-    base: rally ? rally.legs.reduce((t, l) => t + l.time, 0) : 0, showNotes: s.notes,
+    base: rally ? rally.legs.reduce((t, l) => t + l.time, 0) : 0, showNotes: s.notes, drift: d.drift,
   });
   if (tutorial && screen === 'race' && !d.rules.finished) {
     const g = game.track.gates[d.rules.nextGate];
-    d.hud.tip(tutorial.update(dt, { car: d.car, rules: d.rules, next: notes[0], gateDist: g ? (g.idx - d.car.idx) * SPACING : 999 }, input.device, game.auto));
+    d.hud.tip(tutorial.update(dt, { car: d.car, rules: d.rules, next: notes[0], gateDist: g ? (g.idx - d.car.idx) * SPACING : 999, drift: d.drift }, input.device, game.auto));
   } else d.hud.tip('');
 }
 
@@ -996,12 +1038,12 @@ canvas.addEventListener('webglcontextlost', (e) => {
   toast('Graphics were interrupted. Reload to carry on.');
 });
 
-/** Let the built-in driver take a race forward by some seconds, at once. */
-function drive(seconds, pace = 1) {
+/** Let the built-in driver, or another, take a race forward by some seconds, at once. */
+function drive(seconds, pace = 1, by = (d) => autopilot(d.car, { pace, out: d.input })) {
   if (game.screen === 'countdown') game.count = 0;
   if (game.screen === 'countdown') countdown(0);
   for (let i = 0; i < seconds / STEP && game.screen === 'race'; i++) {
-    for (const d of game.drivers) autopilot(d.car, { pace, out: d.input });
+    for (const d of game.drivers) by(d);
     stepPhysics();
   }
 }

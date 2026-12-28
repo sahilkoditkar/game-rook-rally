@@ -1,7 +1,8 @@
 // The driver's display: clock, gap, pace notes, speed and progress. One per
 // player, so a duel simply has two.
 
-import { formatTime, formatGap, clamp01 } from './util.js';
+import { formatTime, formatGap, formatScore, clamp01 } from './util.js';
+import { CHAIN_TIME } from './drift.js';
 import { progress } from './rules.js';
 import { noteText } from './notes.js';
 
@@ -37,18 +38,28 @@ export function noteIcon(note) {
 
 const tone = (n) => (n.type !== 'corner' ? 'air' : n.grade <= 2 ? 'hard' : n.grade <= 4 ? 'mid' : '');
 
+// The gauge runs from 0 to 60 degrees over half a circle; yellow is where a
+// slide pays best without being about to spin.
+const DIAL = 60;
+const arc = (a, b) => {
+  const p = (deg) => { const t = Math.PI * (1 - deg / DIAL); return `${(50 + 40 * Math.cos(t)).toFixed(1)} ${(48 - 40 * Math.sin(t)).toFixed(1)}`; };
+  return `M${p(a)}A40 40 0 0 1 ${p(b)}`;
+};
+const CHAIN = `<div class="chain" hidden><div class="c"><b></b><span class="x"></span><span class="dial"><svg viewBox="0 0 100 54"><path d="${arc(0, DIAL)}"/><path class="good" d="${arc(24, 45)}"/><line x1="50" y1="48" x2="17" y2="48"/></svg><em></em></span></div><div class="fuse"><i></i></div><small></small></div>`;
+const LOST = { crash: 'Crashed', off: 'Off the road', reset: 'Reset' };
+
 export class Hud {
-  constructor(root, track, player) {
+  constructor(root, track, player, drift = false) {
     this.track = track;
     this.el = document.createElement('div');
-    this.el.className = 'hud';
+    this.el.className = drift ? 'hud drift' : 'hud';
     const gates = track.gates.map((g) => `<i style="bottom:${progress(track, g.idx) * 100}%"></i>`).join('');
     this.el.innerHTML = `
       <div class="clock"><div class="t">0:00.0</div><div class="p"><span class="gt"></span><span class="pen"></span></div></div>
       <div class="gap"></div><div class="notes"></div>
       <div class="strip">${gates}<u class="gh" hidden></u><u class="me"></u></div>
       <div class="speed"><div class="v"><b>0</b><span class="u"></span><span class="g">N</span></div><div class="rpm"><i></i></div></div>
-      <div class="lights" hidden><i></i><i></i><i></i></div><div class="flash"></div><div class="tip"></div>
+      <div class="lights" hidden><i></i><i></i><i></i></div><div class="flash"></div><div class="tip"></div>${drift ? CHAIN : ''}
       <div class="thumbs"><div class="steer" aria-label="Steering"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg><i></i><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></div>
         <div class="pedals"><button data-t="hand">Drift</button><button data-t="brake">Brake</button><button data-t="gas">Gas</button></div><button class="treset">Reset</button></div>`;
     root.append(this.el);
@@ -57,8 +68,10 @@ export class Hud {
       t: q('.t'), gates: q('.gt'), pen: q('.pen'), gap: q('.gap'), notes: q('.notes'), me: q('.me'), gh: q('.gh'), v: q('.speed b'),
       u: q('.u'), g: q('.g'), rpm: q('.rpm'), bar: q('.rpm i'), lights: q('.lights'), flash: q('.flash'), tip: q('.tip'), marks: [...this.el.querySelectorAll('.strip i')],
     };
+    if (drift) Object.assign(this.$, { chain: q('.chain'), sum: q('.chain b'), mult: q('.x'), needle: q('.dial line'), deg: q('.dial em'), fuse: q('.fuse i'), hint: q('.chain small') });
     this.last = {};
     this.flashFor = 0;
+    this.noteFor = 0; // seconds left of the message about the last chain
     this.player = player;
   }
 
@@ -72,9 +85,16 @@ export class Hud {
     this.put(key, value, (v) => (this.$[key].textContent = v));
   }
 
-  update(dt, { car, rules, notes, gap, ghostIdx, units, base = 0, showNotes }) {
-    this.text('t', formatTime(base + rules.raw, 1));
-    this.text('gates', `${rules.passed}/${this.track.gates.length} gates`);
+  update(dt, { car, rules, notes, gap, ghostIdx, units, base = 0, showNotes, drift }) {
+    const gates = `${rules.passed}/${this.track.gates.length} gates`;
+    if (drift) {
+      this.text('t', formatScore(drift.banked));
+      this.text('gates', `${formatTime(rules.raw, 1)}, ${gates}`);
+      this.chain(dt, drift);
+    } else {
+      this.text('t', formatTime(base + rules.raw, 1));
+      this.text('gates', gates);
+    }
     this.text('pen', rules.penalty ? `+${rules.penalty} s` : '');
     this.put('gapv', gap == null ? '' : formatGap(gap), (v) => {
       this.$.gap.textContent = v;
@@ -113,6 +133,31 @@ export class Hud {
       this.flashFor -= dt;
       if (this.flashFor <= 0) this.$.flash.classList.remove('on');
     }
+  }
+
+  /** The chain being built, or for a moment what became of the last one. */
+  chain(dt, d) {
+    const live = d.pending > 0;
+    if (live) this.noteFor = 0;
+    else if (this.noteFor > 0) this.noteFor -= dt;
+    this.put('chainOn', live || this.noteFor > 0, (v) => (this.$.chain.hidden = !v));
+    if (!live) return;
+    this.put('chainIs', 'chain', (v) => (this.$.chain.className = v));
+    this.text('sum', `+${formatScore(d.pending)}`);
+    this.text('mult', d.mult > 1 ? `×${d.mult}` : '');
+    this.text('deg', `${Math.round(d.angle)}°`);
+    this.put('needleAt', Math.round((Math.min(DIAL, d.angle) / DIAL) * 180), (v) => (this.$.needle.style.transform = `rotate(${v}deg)`));
+    this.put('fuseAt', clamp01(d.left / CHAIN_TIME).toFixed(2), (v) => (this.$.fuse.style.transform = `scaleX(${v})`));
+    this.text('hint', d.wide ? 'Too wide: get back on the road' : d.sliding ? 'Hold it' : 'Slide again before the bar runs out');
+  }
+  /** A chain has ended: banked, or lost and why. */
+  chainEnd({ type, points, why }) {
+    const won = type === 'bank';
+    this.noteFor = 1.4;
+    this.put('chainIs', won ? 'chain won' : 'chain out', (v) => (this.$.chain.className = v));
+    this.text('sum', won ? `+${formatScore(points)}` : `\u2212${formatScore(points)}`);
+    this.text('mult', '');
+    this.text('hint', won ? 'Banked' : `${LOST[why]}: chain lost`);
   }
 
   gate(i, state) {

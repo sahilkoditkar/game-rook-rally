@@ -46,13 +46,13 @@ button:disabled { cursor: not-allowed; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand h1 { font-size: 46px; }
 .brand svg { width: 42px; height: 48px; flex: none; }
-.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-radius: 8px; overflow: hidden; background: #0003; }
+.modes { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: 0; border-radius: 8px; overflow: hidden; background: #0003; }
 .modes button { padding: 11px 4px; text-align: center; font-weight: 600; font-size: 18px; min-height: 46px; }
-.modes button:hover { background: #ffffff24; }
+.modes button:not([aria-pressed=true]):hover { background: #ffffff24; }
 .modes [aria-pressed=true] { background: #fff; color: var(--ink); }
 .regions { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .regions button { padding: 8px 2px 9px; text-align: center; min-height: 58px; border-radius: 8px; font-weight: 600; font-size: 16px; display: grid; gap: 5px; justify-items: center; align-content: center; }
-.regions button:hover { background: #ffffff1f; }
+.regions button:not([aria-pressed=true]):hover { background: #ffffff1f; }
 .regions [aria-pressed=true] { background: #0003; box-shadow: inset 0 -4px #fff; }
 .dots { display: flex; gap: 4px; }
 .dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid #ffffff90; }
@@ -66,6 +66,7 @@ button:disabled { cursor: not-allowed; }
 .stage time { font-weight: 600; font-size: 19px; }
 .note { font-size: 17px; max-width: 34ch; }
 .foot { margin-top: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.menu .foot { grid-template-columns: 1.25fr 1fr 1fr; } .menu .foot button { padding: 10px 6px; }
 .foot button, .ghostbtn { padding: 10px 14px; min-height: 46px; border-radius: 8px; background: #0000002b; font-weight: 600; font-size: 18px; text-align: center; }
 .foot button:hover, .ghostbtn:hover { background: #00000045; }
 .purse { grid-column: 1/-1; display: flex; justify-content: space-between; font-size: 18px; padding: 0 2px 4px; }
@@ -93,12 +94,23 @@ button:disabled { cursor: not-allowed; }
 .row { display: flex; gap: 10px; } .row > * { flex: 1; }
 .keys { font-size: 16px; color: var(--soft); }
 
+/* Two players */
+.stage.plain { grid-template-columns: 1fr auto; }
+.multi .regions button { min-height: 46px; }
+.ways, .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ways button { padding: 11px 14px 12px; min-height: 66px; border-radius: 8px; background: #fff; color: var(--ink); }
+.ways button:disabled { background: none; color: #fff; box-shadow: inset 0 0 0 2px #ffffff70; }
+.ways b { display: block; font-weight: 800; font-size: 22px; line-height: 1.1; } .ways span { font-size: 17px; }
+.sides div { padding: 9px 14px 10px; border-radius: 8px; background: #0000002b; font-size: 17px; } .sides b { display: block; font-weight: 800; }
+.full { margin-left: auto; width: 46px; height: 46px; border-radius: 8px; background: #0000002b; display: grid; place-items: center; }
+.brand .full svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
 /* -------------------------------------------------------- garage, settings */
 .side h2 { font-size: 40px; }
 .back { align-self: flex-start; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .tabs button { padding: 8px 13px; min-height: 44px; border-radius: 8px; background: #0000002b; font-weight: 600; }
-.tabs button:hover { background: #00000045; }
+.tabs button:not([aria-pressed=true]):hover { background: #00000045; }
 .tabs [aria-pressed=true] { background: #fff; color: var(--ink); }
 .items { display: grid; gap: 8px; }
 .item { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: 8px; background: #fff; color: var(--ink); min-height: 60px; width: 100%; }
@@ -174,6 +186,24 @@ body[data-screen=countdown] #huds, body[data-screen=race] #huds { display: grid;
 .lights { position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%); display: flex; gap: 14px; padding: 14px 18px; background: #14181cd9; border-radius: 14px; } .lights[hidden] { display: none; }
 .lights i { width: 48px; height: 48px; border-radius: 50%; background: #41464d; } .lights i.on { background: #ff3b28; box-shadow: 0 0 22px #ff3b2890; } .lights.green i { background: #35d06f; box-shadow: 0 0 22px #35d06f90; }
 .tip { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); background: #fff; color: var(--ink); border-radius: 9px; padding: 10px 18px; font-size: 20px; font-weight: 600; max-width: min(560px, 60cqw); text-align: center; } .tip:empty { display: none; }
+/* The chain being built in drift mode, and what became of the last one. */
+.chain { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: 390px; padding: 12px 20px 13px; border-radius: 12px; background: #14181cd9; }
+.chain[hidden] { display: none; }
+.chain .c { display: flex; align-items: center; gap: 14px; height: 62px; }
+.chain b { font-weight: 800; font-size: 50px; line-height: 1; } .chain .x { font-weight: 800; font-size: 32px; line-height: 1; color: var(--yellow); }
+.dial { margin-left: auto; position: relative; width: 104px; height: 62px; flex: none; }
+.dial svg { width: 100%; display: block; fill: none; stroke: #ffffff40; stroke-width: 11; } .dial .good { stroke: var(--yellow); }
+.dial line { stroke: #fff; stroke-width: 5; stroke-linecap: round; transform-origin: 50px 48px; }
+.dial em { position: absolute; left: 0; right: 0; bottom: -7px; text-align: center; font-style: normal; font-weight: 800; font-size: 18px; line-height: 1; text-shadow: 0 0 4px #14181c, 0 0 4px #14181c; }
+.fuse { height: 8px; margin: 10px 0 7px; border-radius: 4px; background: #ffffff30; overflow: hidden; } .fuse i { display: block; height: 100%; background: var(--yellow); transform-origin: 0 0; }
+.chain small { display: block; font-size: 17px; font-weight: 600; line-height: 1.15; }
+.chain.won { background: #1c7a40; } .chain.out { background: var(--red); } .chain.won .dial, .chain.out .dial, .chain.won .fuse i, .chain.out .fuse i { visibility: hidden; }
+.drift .tip { bottom: 172px; }
+@container (max-width: 900px) {
+  .chain { width: 264px; bottom: 12px; padding: 8px 14px 9px; } .chain .c { height: 42px; gap: 9px; } .chain b { font-size: 34px; } .chain .x { font-size: 24px; }
+  .dial { width: 72px; height: 44px; } .dial em { font-size: 15px; bottom: -5px; } .fuse { height: 6px; margin: 7px 0 5px; } .chain small { font-size: 15px; }
+  .drift .tip { bottom: 122px; }
+}
 @container (max-width: 900px) {
   .clock { left: 12px; top: 12px; padding: 7px 12px 8px; min-width: 128px; } .clock .t { font-size: 32px; } .clock .p { font-size: 16px; }
   .gap { left: 12px; top: 86px; font-size: 20px; padding: 6px 11px; }
@@ -182,7 +212,7 @@ body[data-screen=countdown] #huds, body[data-screen=race] #huds { display: grid;
   .speed { right: 12px; bottom: 12px; width: 138px; padding: 6px 12px 9px; } .speed .v b { font-size: 42px; } .speed .g { font-size: 24px !important; }
   .strip { right: 16px; bottom: 112px; } .tip { max-width: 90cqw; font-size: 17px; bottom: 100px; width: max-content; }
 }
-@container (max-height: 460px) { .strip { display: none; } .lights { top: 54%; } }
+@container (max-height: 460px) { .strip { display: none; } .lights { top: 54%; } .chain small { display: none; } .chain .fuse { margin-bottom: 2px; } }
 @container (max-width: 520px) {
   .notes { left: auto; right: 34px; transform: none; } .pn:nth-child(3) { display: none; }
 }
@@ -207,6 +237,9 @@ body.touch #pausebtn { left: auto; right: 12px; bottom: auto; top: 12px; }
 body.touch .strip { top: 74px; bottom: 236px; right: 32px; }
 body.touch .speed { bottom: 122px; }
 body.touch .tip { bottom: auto; top: 178px; }
+/* Score and angle matter more than speed here, and there is not room for both. */
+body.touch .drift .speed { display: none; }
+body.touch .chain { bottom: 122px; }
 body.touch .duo .speed { display: none; } body.touch .duo .pedals button { width: 66px; } body.touch .duo .steer { width: 38cqw; }
 @media (orientation: landscape) {
   /* Thumbs own the corners, so the speed moves to the middle. */
@@ -214,7 +247,13 @@ body.touch .duo .speed { display: none; } body.touch .duo .pedals button { width
   body.touch .tip { top: 128px; max-width: 64cqw; }
   body.touch.split #pausebtn { right: auto; left: calc(50% - 23px); top: 42%; }
   body.touch .strip { bottom: 126px; }
+  body.touch .chain { bottom: 14px; }
 }
+/* Half a phone has no room between the pads: a small one, under the score. */
+body.touch .duo .chain { left: 12px; top: 90px; bottom: auto; transform: none; width: 158px; padding: 5px 11px 7px; }
+body.touch .duo .chain .c { height: 24px; } body.touch .duo .chain b { font-size: 24px; } body.touch .duo .chain .x { font-size: 20px; }
+body.touch .duo .chain .dial, body.touch .duo .chain small { display: none; } body.touch .duo .chain .fuse { height: 5px; margin: 4px 0 0; }
+body.touch .duo.drift .treset { top: 142px; }
 @media (max-width: 560px) and (orientation: portrait) {
   body.touch:not(.auto) .pedals { display: grid; grid-template-columns: repeat(2, 78px); justify-items: end; }
   body.touch:not(.auto) .pedals button { width: 78px; } body.touch:not(.auto) .pedals [data-t=hand] { grid-column: 2; height: 66px; }
@@ -255,6 +294,8 @@ body.touch .duo .speed { display: none; } body.touch .duo .pedals button { width
   .modes button { padding: 7px 4px; min-height: 40px; } .regions button { min-height: 46px; padding: 4px 2px 5px; gap: 3px; font-size: 15px; } .dot { width: 9px; height: 9px; }
   .stages { gap: 5px; } .stage { min-height: 44px; padding: 4px 12px; } .stage b { font-size: 19px; } .stage .medal { width: 24px; height: 24px; font-size: 14px; }
   .foot { gap: 6px; } .foot button { min-height: 42px; padding: 6px 6px; font-size: 16px; } .side h2 { font-size: 28px; }
+  .full { width: 40px; height: 34px; } .menu .note { display: none; }
+  .ways button { min-height: 0; padding: 5px 12px 6px; } .ways b { font-size: 18px; } .ways span { font-size: 15px; display: block; line-height: 1.15; } .multi .regions button { min-height: 38px; } .brand .ghostbtn { min-height: 38px; padding: 5px 14px; font-size: 16px; }
 }
 @media (pointer: coarse) { .keys { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

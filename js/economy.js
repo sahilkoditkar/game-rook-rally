@@ -5,10 +5,10 @@ import { save, persist, medalPoints, medalRank, MEDALS } from './progress.js';
 import { TUNE } from './car.js';
 
 const MEDAL_PAY = { bronze: 120, silver: 180, gold: 280, ace: 420 };
-const PAY = { finish: 80, pb: 60, clean: 50, daily: 120, rally: 250, rallyPb: 150 };
+const PAY = { finish: 80, pb: 60, clean: 50, rally: 250, rallyPb: 150 };
 
 /** Credits for one finished run, as lines for the results card. */
-export function payFor({ result, clean, stage, firstDaily }) {
+export function payFor({ result, clean }) {
   const lines = [['Stage finished', PAY.finish]];
   // Skipping straight to gold pays for the medals below it too.
   if (result.gained) {
@@ -18,7 +18,6 @@ export function payFor({ result, clean, stage, firstDaily }) {
   }
   if (result.pb && result.previous !== null) lines.push(['Personal best', PAY.pb]);
   if (clean) lines.push(['Clean run', PAY.clean]);
-  if (stage.daily && firstDaily) lines.push(['Daily stage', PAY.daily]);
   return lines;
 }
 export function payForRally({ pb }) {

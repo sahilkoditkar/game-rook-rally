@@ -112,8 +112,4 @@ export function formatGap(t) {
   return sign + Math.abs(t).toFixed(2);
 }
 
-/** Local calendar date as YYYY-MM-DD. */
-export function localDate(d = new Date()) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+export const formatScore = (n) => Math.round(n).toLocaleString('en');

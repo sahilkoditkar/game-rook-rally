@@ -514,6 +514,18 @@ export class Audio {
     this.tone(233, { gain: 0.2, time: 0.16, type: 'sawtooth', to: 200 });
     this.tone(165, { gain: 0.2, time: 0.26, type: 'sawtooth', wait: 0.15, to: 140 });
   }
+  /** A drift chain growing: a step higher for each link. */
+  link(mult) {
+    const f = 440 * 1.1225 ** (mult * 2);
+    this.tone(f, { gain: 0.1, time: 0.07 });
+    this.tone(f * 1.5, { gain: 0.09, time: 0.14, wait: 0.06 });
+  }
+  banked() {
+    [784, 988, 1175].forEach((f, i) => this.tone(f, { gain: 0.1, time: 0.14, wait: i * 0.055 }));
+  }
+  chainLost() {
+    this.tone(330, { gain: 0.16, time: 0.24, type: 'sawtooth', to: 140 });
+  }
   resetCar() {
     this.burst({ freq: 400, q: 1, gain: 0.2, time: 0.22, sweep: 2400 });
   }

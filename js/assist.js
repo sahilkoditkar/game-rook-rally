@@ -5,7 +5,8 @@
 import { safeSpeed } from './car.js';
 import { clamp01, lerp } from './util.js';
 
-export function autoAccelerate(car, input) {
+/** sliding: in drift mode a sideways car is on purpose, so keep it on the power. */
+export function autoAccelerate(car, input, sliding = false) {
   if (input.brake > 0.05) {
     input.throttle = 0;
     return input;
@@ -13,6 +14,10 @@ export function autoAccelerate(car, input) {
   // Steady rather than quick: with only the steering to think about, a clean
   // run should be within anyone's reach. Beating gold takes your own right foot.
   const wide = Math.max(0, Math.abs(car.ground.lat) - car.ground.hw + 1);
+  if (sliding && car.drift > 0.3 && Math.abs(car.slip) > 0.15) {
+    input.throttle = wide > 0.6 ? 0.5 : 1;
+    return input;
+  }
   const slippery = Math.max(0, (car.track.slide ?? 1) - 1.15) * 0.25; // snow needs more room
   const limit = safeSpeed(car, 0.88 - slippery - Math.min(0.3, wide * 0.08), 0.35);
   const over = car.speed - limit;

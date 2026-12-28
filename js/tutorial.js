@@ -5,9 +5,12 @@ import { save, persist } from './progress.js';
 const TIPS = [
   { id: 'go', when: (g) => g.rules.raw > 0.3 && g.rules.raw < 6, text: (k) => (k.auto ? `Steer with ${k.steer}. The throttle is held for you.` : `${k.gas} to go, ${k.steer} to steer.`) },
   { id: 'notes', when: (g) => g.next && g.next.note.type === 'corner' && g.next.dist < 110, text: () => 'Pace notes up top: 1 is the tightest corner, 6 is barely a bend.' },
+  { id: 'slide', drift: true, when: (g) => g.next && g.next.note.grade <= 5 && g.next.dist < 35 && g.car.speed > 11, text: (k) => `Steer in and tap ${k.hand} to start a slide, then stay on the power.` },
+  { id: 'hold', drift: true, when: (g) => g.drift?.sliding && g.drift.run > 6, text: () => 'Hold it: steer into the corner for more angle, away from it for less. More angle and speed score more.' },
+  { id: 'chain', drift: true, when: (g) => g.drift?.chain > 0 && !g.drift.sliding, text: () => 'Start another slide before the bar runs out and it counts for more. Crash or run off the road and the chain is lost.' },
   { id: 'gate', when: (g) => g.gateDist < 70, text: () => 'Drive between the flags. A missed gate costs 5 seconds.' },
-  { id: 'brake', when: (g) => g.next && g.next.note.grade <= 3 && g.next.dist < 60 && g.car.speed > 20, text: (k) => `${k.brake} to brake. Slow down before the corner, not in it.` },
-  { id: 'hand', when: (g) => g.next && g.next.note.grade <= 2 && g.next.dist < 30, text: (k) => `${k.hand} pulls the handbrake: steer in and tap it, then steer the other way to catch the slide.` },
+  { id: 'brake', drift: false, when: (g) => g.next && g.next.note.grade <= 3 && g.next.dist < 60 && g.car.speed > 20, text: (k) => `${k.brake} to brake. Slow down before the corner, not in it.` },
+  { id: 'hand', drift: false, when: (g) => g.next && g.next.note.grade <= 2 && g.next.dist < 30, text: (k) => `${k.hand} pulls the handbrake: steer in and tap it, then steer the other way to catch the slide.` },
   { id: 'rough', when: (g) => g.car.ground.rough > 0.7 && g.car.speed > 6, text: () => 'Off the road the car drags and bounces. Get back on.' },
   { id: 'stuck', when: (g) => g.car.speed < 2 && g.rules.raw > 5, text: (k) => `Stuck? ${k.reset} puts you back on the road for 2 seconds.` },
 ];
@@ -19,8 +22,8 @@ const KEYS = {
 };
 
 export class Tutorial {
-  constructor() {
-    this.left = TIPS.filter((t) => !save.seen[t.id]);
+  constructor(drift = false) {
+    this.left = TIPS.filter((t) => !save.seen[t.id] && (t.drift ?? drift) === drift);
     this.show = null;
     this.timer = 0;
     this.rest = 0;

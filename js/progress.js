@@ -1,4 +1,4 @@
-// Best times, medals and medal points. Saved in local storage.
+// Best times, drift scores, medals and medal points. Saved in local storage.
 
 import { STAGES, REGION_IDS, regionStages } from './track.js';
 import { Car, STEP, autopilot } from './car.js';
@@ -20,6 +20,12 @@ export function medalFor(time, par) {
   const t = medalTimes(par);
   let best = null;
   for (const m of MEDALS) if (time <= t[m]) best = m;
+  return best;
+}
+/** The same for a drift score, where more is better. */
+export function driftMedal(score, targets) {
+  let best = null;
+  for (const m of MEDALS) if (score >= targets[m]) best = m;
   return best;
 }
 export const medalRank = (m) => (m ? MEDALS.indexOf(m) + 1 : 0);
@@ -67,8 +73,8 @@ const KEY = 'rook-rally-save-v2';
 const OLD_KEY = 'rook-rally-save-v1';
 const fresh = () => ({
   best: {}, // stage id -> { time, medal, road }: road as in track.js, 1 if missing
+  drift: {}, // stage id -> { score, medal, road }
   rallies: {}, // region -> best combined time
-  daily: null, // { date, time, medal } for the latest daily only
   credits: 0,
   levels: { engine: 0, tyres: 0, brakes: 0, suspension: 0 },
   owned: [],
@@ -92,6 +98,7 @@ function load() {
     }
     // Times on a road that has since been relaid mean nothing on the new one.
     for (const { id, region, road = 1 } of STAGES) {
+      if (base.drift[id] && (base.drift[id].road ?? 1) !== road) delete base.drift[id];
       if (!base.best[id] || (base.best[id].road ?? 1) === road) continue;
       delete base.best[id];
       delete base.rallies[region];
@@ -116,22 +123,20 @@ export function wipe() {
   persist();
 }
 
-export function bestFor(stage) {
-  if (stage.daily) return save.daily?.date === stage.daily ? save.daily : null;
-  return save.best[stage.id] ?? null;
-}
+export const bestFor = (stage, drift = false) => (drift ? save.drift : save.best)[stage.id] ?? null;
 
 /** File a finished run. Returns what was new about it. */
-export function recordRun(stage, time, par) {
-  const medal = medalFor(time, par);
-  const old = bestFor(stage);
-  const pb = !old || time < old.time;
+export const recordRun = (stage, time, par) => file(save.best, 'time', stage, time, medalFor(time, par), (a, b) => a < b);
+export const recordDrift = (stage, score, targets) => file(save.drift, 'score', stage, score, driftMedal(score, targets), (a, b) => a > b);
+
+function file(book, what, stage, value, medal, better) {
+  const old = book[stage.id] ?? null;
+  const pb = !old || better(value, old[what]);
   const gained = medalRank(medal) > medalRank(old?.medal) ? medal : null;
-  const entry = { time: pb ? time : old.time, medal: gained ?? old?.medal ?? medal };
-  if (stage.daily) save.daily = { date: stage.daily, ...entry };
-  else save.best[stage.id] = stage.road ? { ...entry, road: stage.road } : entry;
+  const entry = { [what]: pb ? value : old[what], medal: gained ?? old?.medal ?? medal };
+  book[stage.id] = stage.road ? { ...entry, road: stage.road } : entry;
   persist();
-  return { medal, pb, gained, firstMedal: old?.medal ?? null, previous: old?.time ?? null };
+  return { medal, pb, gained, firstMedal: old?.medal ?? null, previous: old?.[what] ?? null };
 }
 
 export function recordRally(region, time) {
@@ -142,7 +147,7 @@ export function recordRally(region, time) {
   return { pb, previous: old };
 }
 
-/** Points from the best medal on every stage; the daily does not count. */
+/** Points from the best medal on every stage. Drift medals pay credits only. */
 export function medalPoints(s = save) {
   let sum = 0;
   for (const stage of STAGES) sum += MEDAL_POINTS[s.best[stage.id]?.medal] ?? 0;
@@ -150,7 +155,7 @@ export function medalPoints(s = save) {
 }
 export const MAX_POINTS = STAGES.length * MEDAL_POINTS.ace;
 
-export function regionMedals(region) {
-  return regionStages(region).map((s) => save.best[s.id]?.medal ?? null);
+export function regionMedals(region, drift = false) {
+  return regionStages(region).map((s) => bestFor(s, drift)?.medal ?? null);
 }
 export { REGION_IDS };

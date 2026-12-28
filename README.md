@@ -26,21 +26,29 @@ opening `index.html` straight from disk.
 
 **Stage** is one road against the clock: about a minute for the first in each
 region, three to four for the others. **Rally** is a region's three stages on
-one clock. **Daily** is a new road each date, the same for everybody.
-**Duel** is two drivers on a split screen: W A S D and Space against the arrow
-keys and right Shift, or half a phone each.
+one clock. **Drift** is the same 15 stages scored on sliding, with medals of its
+own. **Multiplayer** is two drivers on a split screen, racing or drifting:
+W A S D and Space against the arrow keys and right Shift, or half a phone each.
+Playing online is not built yet, and the menu says so.
 
 A gate counts if any part of the car passes between its posts. A missed gate
 costs 5 seconds and a reset costs 2.
+
+In Drift, a slide pays for every new metre of road, more at a bigger angle and
+a higher speed. Start another within 4 seconds and it counts double, then
+triple, up to five times. Straighten up for longer and the chain is banked.
+Crash, leave the road or reset and it is lost. Finishing inside the time limit
+adds 50 points a second.
 
 ## How it fits together
 
 | File | What it does |
 |---|---|
 | `js/main.js` | Screens, main loop, fixed 120 Hz physics, drawing |
-| `js/track.js` | The 15 stages, the daily, road shapes, hills, jumps, gates |
+| `js/track.js` | The 15 stages, road shapes, hills, jumps, gates |
 | `js/car.js` | How the Rook drives, tuning levels, the autopilot |
 | `js/rules.js` | Clock, gates, penalties, the off-course watchdog |
+| `js/drift.js` | Drift points, chains, the time bonus and medal scores |
 | `js/notes.js` | Pace notes, read from the shape of the road |
 | `js/progress.js`, `js/economy.js` | Par, medals, saving, credits, garage |
 | `js/ghost.js` | Recording and replaying your best run |
@@ -56,7 +64,8 @@ Par times are not typed in anywhere. The autopilot drives each stage in the
 standard car when it is first opened, and medals are set from its time. The
 physics must therefore stay deterministic: use `makeRng`, never `Math.random`,
 in anything that can change a time, and leave tuning level 0 at exactly 1.
-If you change a stage's road, raise its `road` number in `js/track.js`, so that
+Drift medal scores are worked out from the shape of the road and par, in
+`driftTargets`. If you change a stage's road, raise its `road` number in `js/track.js`, so that
 old times and ghosts are not compared with the new one.
 
 The graphics have four levels, set out in `js/quality.js`. On Automatic the
@@ -77,6 +86,14 @@ npm run stages
 The first checks that every stage can be driven cleanly, along with the rules,
 ghosts, notes and garage. The second prints each stage's length, par, corners
 and jump distances, which is the quickest way to see what a change did.
+
+```bash
+npm run drift
+```
+
+This sends four drivers down every stage and prints what each scores against
+the medals: one who races and never slides, a beginner, and two who hold
+slides. Use it when changing the scoring in `js/drift.js`.
 
 ```bash
 npm run handling

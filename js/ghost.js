@@ -131,13 +131,6 @@ export class Ghost {
 export function saveGhost(stage, text) {
   if (!text) return;
   try {
-    // Yesterday's daily will never be driven again.
-    if (stage.daily) {
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const k = localStorage.key(i);
-        if (k?.startsWith(`${PREFIX}daily-`) && k !== KEY(stage)) localStorage.removeItem(k);
-      }
-    }
     localStorage.setItem(KEY(stage), text);
   } catch {
     // Storage is full or blocked: play on without a ghost.

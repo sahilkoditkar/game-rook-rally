@@ -21,6 +21,10 @@ test('road samples are evenly spaced, and ordinary roads always lead forwards', 
   }
 });
 
+test('the length on the menu is the length of the road', () => {
+  for (const s of STAGES) assert.equal(s.km.toFixed(1), (new Track(s).length / 1000).toFixed(1), s.id);
+});
+
 test('a stage is built the same way every time', () => {
   const a = new Track(STAGES[4]);
   const b = new Track(STAGES[4]);

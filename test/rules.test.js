@@ -115,7 +115,7 @@ test('only an improvement is kept as the best', () => {
   assert.equal(save.best[s.id].time, 105);
   recordRun(s, 60, 100);
   assert.equal(medalPoints(), MAX_POINTS / STAGES.length);
-  assert.ok(payFor({ result: first, clean: true, stage: s }).length > 0);
+  assert.ok(payFor({ result: first, clean: true }).length > 0);
 });
 
 test('the garage takes the money, and says no without it', () => {
@@ -150,6 +150,8 @@ test('an old save keeps its credits and parts, but not times on roads that were 
   const relaid = STAGES.find((s) => s.road);
   const old = {
     best: { [kept.id]: { time: 70, medal: 'gold' }, [relaid.id]: { time: 95, medal: 'ace' } },
+    drift: { [kept.id]: { score: 5000, medal: 'silver' }, [relaid.id]: { score: 9000, medal: 'gold' } },
+    daily: { date: '2026-12-01', time: 80, medal: 'gold' },
     rallies: { [relaid.region]: 250 }, credits: 1234, owned: ['wing:duck'],
   };
   const box = new Map([['rook-rally-save-v1', JSON.stringify(old)]]);
@@ -157,6 +159,8 @@ test('an old save keeps its credits and parts, but not times on roads that were 
   try {
     const first = await import('../js/progress.js?old-save');
     assert.deepEqual(first.save.best, { [kept.id]: { time: 70, medal: 'gold' } });
+    assert.deepEqual(first.save.drift, { [kept.id]: { score: 5000, medal: 'silver' } });
+    assert.equal('daily' in first.save, false);
     assert.deepEqual(first.save.rallies, {});
     assert.equal(first.save.credits, 1234);
     assert.deepEqual(first.save.owned, ['wing:duck']);

@@ -202,7 +202,7 @@ export function driftScreen({ stage, run, result, targets, pay, next }) {
     <div class="col"><div class="lines">${payLines(pay)}</div>${onward(next)}</div></div></div>`;
 }
 
-export function resultScreen({ stage, rules, result, par, pay, rally, next }) {
+export function resultScreen({ stage, rules, result, par, pay, rally, next, board }) {
   const t = medalTimes(par);
   const rank = result.medal ? MEDALS.indexOf(result.medal) : -1;
   const aim = MEDALS[rank + 1];
@@ -214,7 +214,8 @@ export function resultScreen({ stage, rules, result, par, pay, rally, next }) {
   return `<div class="over"><div class="card result"><div class="col"><header><div><h2>${esc(stage.name)}</h2><p>${word}</p></div>${medal(result.medal)}</header>
     <div class="big">${formatTime(rules.total)}${diff !== null ? `<small class="${diff < 0 ? 'good' : 'bad'}">${formatGap(diff)}</small>` : ''}</div>
     ${penaltyLines(rules) ? `<div class="lines">${penaltyLines(rules)}</div>` : ''}
-    <div class="targets">${MEDALS.map((m, i) => `<div class="${i <= rank ? '' : 'got'}">${medal(m)}${formatTime(t[m], 1)}</div>`).join('')}</div></div>
+    <div class="targets">${MEDALS.map((m, i) => `<div class="${i <= rank ? '' : 'got'}">${medal(m)}${formatTime(t[m], 1)}</div>`).join('')}</div>
+    ${board ? '<button class="go plain" data-act="board" id="board">Leaderboard</button>' : ''}</div>
     <div class="col"><div class="lines">${payLines(pay)}</div>
     ${rally ? `<div class="lines"><div class="sum"><span>Rally clock after ${rally.driven} of 3</span><span>${formatTime(rally.total)}</span></div></div>` : ''}
     ${buttons}</div></div></div>`;

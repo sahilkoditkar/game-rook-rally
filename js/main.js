@@ -451,7 +451,16 @@ function finishRace() {
     rally = { driven: r.legs.length, total: r.legs.reduce((s, l) => s + l.time, 0), done: r.legs.length === stages.length, nextName: stages[r.legs.length]?.name };
   }
   audio.finish(!!result.gained || result.pb);
-  show(ui.resultScreen({ stage, rules, result, par, pay, rally, next, track }));
+  show(ui.resultScreen({ stage, rules, result, par, pay, rally, next, track, board: window.Scores?.ready }));
+  sendTime(stage, rules.total);
+}
+
+// The leaderboard is optional: window.Scores is missing when the game runs anywhere else.
+async function sendTime(stage, seconds) {
+  if (!window.Scores?.ready) return;
+  const button = $('#board');
+  const result = await window.Scores.submit('rook-rally', seconds * 1000, stage.id);
+  if (result.ok) button.textContent = `Leaderboard: #${result.rank}`;
 }
 
 function rallyNext() {
@@ -496,6 +505,9 @@ const redrawKeepingPlace = (html) => {
 
 const actions = {
   none() {},
+  board() {
+    window.Scores.open('rook-rally', game.stage.id);
+  },
   mode(v) {
     game.mode = v;
     openMenu();

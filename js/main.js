@@ -1043,6 +1043,8 @@ async function boot() {
   loadStage(selectedStage());
   openMenu();
   requestAnimationFrame(frame);
+  const times = Object.entries(save.best).map(([id, best]) => [id, best.time * 1000]);
+  window.Scores?.addPast?.('rook-rally', Object.fromEntries(times));
 }
 
 canvas.addEventListener('webglcontextlost', (e) => {

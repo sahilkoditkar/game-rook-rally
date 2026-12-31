@@ -83,7 +83,7 @@ export function brief({ mode, duel, region, stage, track, par }) {
       <span>${rally ? `Starts with ${esc(stage.name)}` : `${REGIONS[stage.region].name}, ${REGIONS[stage.region].surface.toLowerCase()}`}, ${(track.length / 1000).toFixed(1)} km</span></header>
     ${routeMap(track)}
     ${mode === 'duel' || rally ? '' : targets}
-    <button class="go" data-act="start" data-main>${go}</button>
+    <div class="row"><button class="go" data-act="start" data-main>${go}</button>${globalThis.Scores?.ready && (mode === 'stage' || rally) ? '<button class="go plain" data-act="board">Leaderboard</button>' : ''}</div>
     ${mode === 'duel' ? '' : '<p class="keys">Arrow keys or W A S D to drive, Space for the handbrake, R to reset, C for the camera.</p>'}`;
 }
 

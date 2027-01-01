@@ -438,7 +438,7 @@ function finishRace() {
     bank(pay);
     audio.finish(!!result.gained || result.pb);
     show(ui.driftScreen({ stage, run: scores[0], result, targets, pay, next }));
-    sendRun(driftBoard(stage.id), scores[0].score);
+    showRank(sendScore(driftBoard(stage.id), scores[0].score));
     return;
   }
   const result = recordRun(stage, rules.total, par);
@@ -452,15 +452,25 @@ function finishRace() {
     const stages = regionStages(r.region);
     rally = { driven: r.legs.length, total: r.legs.reduce((s, l) => s + l.time, 0), done: r.legs.length === stages.length, nextName: stages[r.legs.length]?.name };
   }
+  const sent = sendScore(stage.id, rules.total * 1000);
+  // File the whole rally now: the clock on this screen looks final, so the
+  // player may well leave without going on to the rally's own result.
+  if (rally?.done) {
+    const { region } = game.rally;
+    const filed = recordRally(region, rally.total);
+    const earned = payForRally(filed);
+    bank(earned);
+    game.rally.end = { total: rally.total, result: filed, pay: earned, sent: sendScore(rallyBoard(region), rally.total * 1000) };
+  }
   audio.finish(!!result.gained || result.pb);
   show(ui.resultScreen({ stage, rules, result, par, pay, rally, next, track }));
-  sendRun(stage.id, rules.total * 1000);
+  showRank(sent);
 }
 
-/** Send a finished run, and put the player's rank on the button once it is known. */
-async function sendRun(board, value) {
+/** Put the player's rank on the button once the run that was sent has one. */
+async function showRank(sent) {
   const button = $('#board');
-  const rank = await sendScore(board, value);
+  const rank = await sent;
   if (rank) button.textContent = `Leaderboard: #${rank}`;
 }
 
@@ -468,13 +478,10 @@ function rallyNext() {
   const r = game.rally;
   const stages = regionStages(r.region);
   if (r.legs.length < stages.length) return startRace(stages[r.legs.length]);
-  const total = r.legs.reduce((s, l) => s + l.time, 0);
-  const result = recordRally(r.region, total);
-  const pay = payForRally(result);
-  bank(pay);
-  audio.finish(result.pb);
-  show(ui.rallyScreen({ region: r.region, legs: r.legs, total, result, pay }));
-  sendRun(rallyBoard(r.region), total * 1000);
+  const { sent, ...end } = r.end;
+  audio.finish(end.result.pb);
+  show(ui.rallyScreen({ region: r.region, legs: r.legs, ...end }));
+  showRank(sent);
 }
 
 function setPause(on) {

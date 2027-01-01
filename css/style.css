@@ -154,6 +154,10 @@ button:disabled { cursor: not-allowed; }
 .big { font-weight: 800; font-size: 76px; line-height: .9; letter-spacing: -.02em; }
 .big small { font-size: 26px; font-weight: 600; letter-spacing: 0; margin-left: 10px; vertical-align: 10px; color: var(--soft); }
 .big small.good { color: #1d7a3e; } .big small.bad { color: var(--red); }
+.versus.total strong { font-size: clamp(28px, 7.6vw, 44px); }
+.legs { width: 100%; border-collapse: collapse; font-size: 19px; }
+.legs th, .legs td { padding: 3px 0; border-bottom: 1px solid var(--line); text-align: right; font-weight: 500; color: var(--soft); }
+.legs th:first-child { text-align: left; color: var(--ink); } .legs .took { font-weight: 800; color: var(--ink); } .legs small { font-size: 15px; font-weight: 500; }
 .lines { display: grid; gap: 4px; font-size: 19px; }
 .lines div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
 .lines b { font-weight: 800; } .lines .sum { border: 0; font-size: 22px; font-weight: 800; }
@@ -290,7 +294,7 @@ body.touch .duo.drift .treset { top: 142px; }
 }
 @media (max-height: 460px) {
   .big { font-size: 50px; } .result header .medal { width: 48px; height: 48px; font-size: 24px; } .result h2 { font-size: 28px; }
-  .result { padding: 14px 18px; } .col { gap: 9px; } .lines { font-size: 17px; }
+  .result { padding: 14px 18px; } .col { gap: 9px; } .lines, .legs { font-size: 17px; } .versus.total strong { font-size: 34px; } .versus.total > div { padding: 10px 14px; }
   .pausebox { padding: 14px 18px; gap: 8px; } .pausebox h2 { font-size: 28px; margin: 0; }
 }
 @media (max-height: 460px) and (orientation: landscape) {
@@ -303,8 +307,8 @@ body.touch .duo.drift .treset { top: 142px; }
   .foot { gap: 6px; } .foot button { min-height: 42px; padding: 6px 6px; font-size: 16px; } .side h2 { font-size: 28px; }
   .full { width: 40px; height: 34px; } .menu .note { display: none; }
   /* Four bars only fit if the two tabs sit beside the name. */
-  .side:not(.multi) > .brand { min-height: 38px; } .side:not(.multi) > .modes { position: absolute; top: 10px; right: 14px; width: 116px; } .side:not(.multi) > .modes button { min-height: 38px; padding: 6px 2px; font-size: 17px; }
-  .side:not(.multi) > .brand .full { margin-right: 124px; }
+  .side > .brand { min-height: 38px; } .side > .modes { position: absolute; top: 10px; right: 14px; width: 116px; } .side > .modes button { min-height: 38px; padding: 6px 2px; font-size: 17px; }
+  .brand .full { margin-right: 124px; } .multi h2 { font-size: 23px; }
   .stage.rally { min-height: 38px; } .three { width: 24px; height: 24px; } .about { font-size: 16px; }
   .ways button { min-height: 0; padding: 5px 12px 6px; } .ways b { font-size: 18px; } .ways span { font-size: 15px; display: block; line-height: 1.15; } .multi .regions button { min-height: 38px; } .brand .ghostbtn { min-height: 38px; padding: 5px 14px; font-size: 16px; }
 }

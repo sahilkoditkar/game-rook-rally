@@ -23,6 +23,7 @@ import { Hud } from './hud.js';
 import { ChaseCam, ShowCam } from './camera.js';
 import { DriftScore, driftResult, driftTargets } from './drift.js';
 import { driftBoard, rallyBoard, openBoard, sendScore, sendPast } from './board.js';
+import { WAIT, clockOf, legTimes, LiveGap } from './rally.js';
 import { clamp } from './util.js';
 import * as ui from './ui.js';
 
@@ -33,6 +34,8 @@ const canvas = $('#view');
 const settings = () => save.settings;
 /** Is this mode scored on sliding? */
 const drifting = () => game.mode === 'drift' || (game.mode === 'duel' && game.duel === 'drift');
+/** Is this the three stages of a region on one clock? */
+const rallying = () => game.mode === 'rally' || (game.mode === 'duel' && game.duel === 'rally');
 /** Auto accelerate: the player's choice, or on by default for thumbs. */
 const autoOn = () => (game.mode === 'duel' && input.device === 'touch') || (settings().auto ?? input.coarse);
 const buzz = (ms) => {
@@ -80,7 +83,7 @@ const game = {
   screen: 'boot', // boot, menu, garage, settings, countdown, race, finish
   mode: 'stage', // stage, rally (the last bar under Stage), drift, duel
   solo: 'stage', // the mode to come back to from Multiplayer
-  duel: 'race', // race, drift
+  duel: 'race', // race, rally (the last bar under Race), drift
   region: 'forest',
   stage: STAGES[0],
   tab: 'tune',
@@ -309,7 +312,7 @@ function focusMain() {
 }
 
 function selectedStage() {
-  if (game.mode === 'rally') return regionStages(game.region)[0];
+  if (rallying()) return regionStages(game.region)[0];
   const pick = stageById(game.pick?.[game.region]);
   return pick ?? regionStages(game.region)[0];
 }
@@ -372,7 +375,7 @@ function wear(id) {
 function begin() {
   if (game.building) clearTimeout(game.building);
   audio.unlock();
-  game.rally = game.mode === 'rally' ? { region: game.region, leg: 0, legs: [] } : null;
+  game.rally = rallying() ? { region: game.region, legs: [] } : null;
   startRace(selectedStage());
 }
 
@@ -393,7 +396,10 @@ function startRace(stage) {
   } else addDriver(0);
   $('#huds').className = duel ? 'two' : '';
   document.body.classList.toggle('split', duel);
+  // Who is ahead overall, which the road alone does not show in a rally.
+  game.live = duel && game.rally ? new LiveGap(track.n, game.rally.legs) : null;
   for (const d of game.drivers) {
+    d.gap = game.live && game.rally.legs.length ? game.live.for(d.player) : null;
     d.drift = drift ? new DriftScore(track) : null;
     d.hud = new Hud($('#huds'), track, d.player, drift);
     d.hud.el.classList.toggle('duo', duel);
@@ -426,6 +432,13 @@ function finishRace() {
   const scores = drifting() ? game.drivers.map((d) => driftResult(d.drift, d.rules.total, par)) : null;
   if (game.mode === 'duel') {
     audio.finish(true);
+    if (game.rally) {
+      const { region, legs } = game.rally;
+      const runs = game.drivers.map((d) => d.rules);
+      legs.push({ name: stage.name, times: legTimes(runs), in: runs.map((r) => r.finished) });
+      show(ui.duelRallyScreen({ region, legs, runs, next: regionStages(region)[legs.length] }));
+      return;
+    }
     show(ui.duelScreen({ stage, runs: game.drivers.map((d) => d.rules), scores }));
     return;
   }
@@ -448,9 +461,9 @@ function finishRace() {
   let rally = null;
   if (game.rally) {
     const r = game.rally;
-    r.legs.push({ name: stage.name, time: rules.total });
+    r.legs.push({ name: stage.name, times: [rules.total] });
     const stages = regionStages(r.region);
-    rally = { driven: r.legs.length, total: r.legs.reduce((s, l) => s + l.time, 0), done: r.legs.length === stages.length, nextName: stages[r.legs.length]?.name };
+    rally = { driven: r.legs.length, total: clockOf(r.legs), done: r.legs.length === stages.length, nextName: stages[r.legs.length]?.name };
   }
   const sent = sendScore(stage.id, rules.total * 1000);
   // File the whole rally now: the clock on this screen looks final, so the
@@ -537,7 +550,9 @@ const actions = {
     openMenu();
   },
   pick(v) {
+    // Picking a stage steps off the rally bar below it.
     if (game.mode === 'rally') game.mode = 'stage';
+    else if (game.mode === 'duel' && game.duel === 'rally') game.duel = 'race';
     game.pick = { ...game.pick, [game.region]: v };
     openMenu();
   },
@@ -601,7 +616,7 @@ const actions = {
     audio.pause(false);
     if (game.rally) {
       // A rally restarts from its first stage: it is one clock.
-      game.rally = { region: game.rally.region, leg: 0, legs: [] };
+      game.rally = { region: game.rally.region, legs: [] };
       return startRace(regionStages(game.rally.region)[0]);
     }
     startRace(game.stage);
@@ -778,6 +793,7 @@ function stepPhysics() {
       for (const e of d.rules.step(d.car, STEP)) onRule(d, e);
       if (d.drift && !d.rules.finished) for (const e of d.drift.step(d.car, STEP)) onDrift(d, e);
       if (game.recorder && !d.rules.finished) game.recorder.step(d.car, d.rules);
+      game.live?.step(d.player, d.rules.finished ? game.track.n : d.car.idx, d.rules.total);
     }
   }
   for (const d of drivers) {
@@ -930,7 +946,7 @@ function watchFinish(dt) {
   const ins = game.drivers.filter((d) => d.rules.finished);
   if (ins.length === game.drivers.length && ins.every((d) => d.done > 1.7)) return finishRace();
   if (ins.length && ins.length < game.drivers.length) {
-    const left = 30 - Math.max(...ins.map((d) => d.done));
+    const left = WAIT - Math.max(...ins.map((d) => d.done));
     const other = game.drivers.find((d) => !d.rules.finished);
     if (left < 10) other.hud.flash(`${Math.ceil(left)}`, true, 0.3);
     if (left <= 0) finishRace();
@@ -1017,9 +1033,16 @@ function updateHud(dt, d) {
       game.gapWait = 0.25;
     }
   }
+  if (game.live && screen === 'race' && !d.rules.finished) {
+    d.gapWait = (d.gapWait ?? 0.25) - dt;
+    if (d.gapWait <= 0) {
+      d.gap = game.live.for(d.player);
+      d.gapWait = 0.25;
+    }
+  }
   d.hud.update(dt, {
-    car: d.car, rules: d.rules, notes, gap: game.gap, ghostIdx: ghost && screen === 'race' ? game.ghostAt : null, units: s.units,
-    base: rally ? rally.legs.reduce((t, l) => t + l.time, 0) : 0, showNotes: s.notes, drift: d.drift,
+    car: d.car, rules: d.rules, notes, gap: game.live ? d.gap : game.gap, ghostIdx: ghost && screen === 'race' ? game.ghostAt : null, units: s.units,
+    base: rally ? clockOf(rally.legs, d.player) : 0, showNotes: s.notes, drift: d.drift,
   });
   if (tutorial && screen === 'race' && !d.rules.finished) {
     const g = game.track.gates[d.rules.nextGate];

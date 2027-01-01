@@ -436,7 +436,8 @@ function finishRace() {
     const pay = payFor({ result, clean: rules.clean });
     bank(pay);
     audio.finish(!!result.gained || result.pb);
-    show(ui.driftScreen({ stage, run: scores[0], result, targets, pay, next }));
+    show(ui.driftScreen({ stage, run: scores[0], result, targets, pay, next, board: window.Scores?.ready }));
+    sendScore(driftBoard(stage.id), scores[0].score);
     return;
   }
   const result = recordRun(stage, rules.total, par);
@@ -452,15 +453,32 @@ function finishRace() {
   }
   audio.finish(!!result.gained || result.pb);
   show(ui.resultScreen({ stage, rules, result, par, pay, rally, next, track, board: window.Scores?.ready }));
-  sendTime(stage, rules.total);
+  sendScore(stage.id, rules.total * 1000);
 }
 
 // The leaderboard is optional: window.Scores is missing when the game runs anywhere else.
-async function sendTime(stage, seconds) {
+// Each stage has two boards: times in milliseconds, and drift points.
+const driftBoard = (id) => `${id}-drift`;
+
+async function sendScore(board, value) {
   if (!window.Scores?.ready) return;
   const button = $('#board');
-  const result = await window.Scores.submit('rook-rally', seconds * 1000, stage.id);
+  const result = await window.Scores.submit('rook-rally', value, board);
   if (result.ok) button.textContent = `Leaderboard: #${result.rank}`;
+}
+
+/** Bests from before the leaderboard. Each browser sends them once. */
+async function sendPast() {
+  if (!window.Scores?.ready) return;
+  const times = Object.entries(save.best).map(([id, best]) => [id, best.time * 1000]);
+  window.Scores.addPast('rook-rally', Object.fromEntries(times));
+  // addPast works once per game and times have used it, so drift keeps its own note.
+  if (save.driftSent) return;
+  const boards = await window.Scores.boards();
+  if (!boards?.some((b) => b.game === 'rook-rally' && b.board === driftBoard(STAGES[0].id))) return; // not open yet: try next visit
+  save.driftSent = true;
+  persist();
+  for (const [id, { score }] of Object.entries(save.drift)) if (score > 0) await window.Scores.submit('rook-rally', score, driftBoard(id));
 }
 
 function rallyNext() {
@@ -506,7 +524,7 @@ const redrawKeepingPlace = (html) => {
 const actions = {
   none() {},
   board() {
-    window.Scores.open('rook-rally', game.stage.id);
+    window.Scores.open('rook-rally', game.mode === 'drift' ? driftBoard(game.stage.id) : game.stage.id);
   },
   mode(v) {
     game.mode = v;
@@ -1043,8 +1061,7 @@ async function boot() {
   loadStage(selectedStage());
   openMenu();
   requestAnimationFrame(frame);
-  const times = Object.entries(save.best).map(([id, best]) => [id, best.time * 1000]);
-  window.Scores?.addPast?.('rook-rally', Object.fromEntries(times));
+  sendPast();
 }
 
 canvas.addEventListener('webglcontextlost', (e) => {

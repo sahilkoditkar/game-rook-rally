@@ -25,11 +25,11 @@ opening `index.html` straight from disk.
 | Camera | C | | Settings |
 
 **Stage** is one road against the clock: about a minute for the first in each
-region, three to four for the others. **Rally** is a region's three stages on
-one clock. **Drift** is the same 15 stages scored on sliding, with medals of its
-own. **Multiplayer** is two drivers on a split screen, racing or drifting:
-W A S D and Space against the arrow keys and right Shift, or half a phone each.
-Playing online is not built yet, and the menu says so.
+region, three to four for the others. The **rally** under each region's stages
+is all three on one clock. **Drift** is the same 15 stages scored on sliding,
+with medals of its own. **Multiplayer** is two drivers on a split screen,
+racing or drifting: W A S D and Space against the arrow keys and right Shift,
+or half a phone each. Playing online is not built yet, and the menu says so.
 
 A gate counts if any part of the car passes between its posts. A missed gate
 costs 5 seconds and a reset costs 2.
@@ -51,6 +51,7 @@ adds 50 points a second.
 | `js/drift.js` | Drift points, chains, the time bonus and medal scores |
 | `js/notes.js` | Pace notes, read from the shape of the road |
 | `js/progress.js`, `js/economy.js` | Par, medals, saving, credits, garage |
+| `js/board.js` | The shared leaderboard: times, drift scores and rallies |
 | `js/ghost.js` | Recording and replaying your best run |
 | `js/assist.js`, `js/tutorial.js` | Auto accelerate, first-race tips |
 | `js/scenery.js`, `js/props.js`, `js/shapes.js` | Turns a stage into land, road, sea and roadside things |

@@ -8,6 +8,7 @@ import { driftTargets } from './drift.js';
 import { UPGRADES, PARTS, itemFor, upgradeStats, upgradeOffer, partOffer } from './economy.js';
 import { formatTime, formatGap, formatScore } from './util.js';
 import { LEVELS } from './quality.js';
+import { hasBoards, driftBoard, rallyBoard } from './board.js';
 
 const touchy = () => document.body.classList.contains('touch');
 
@@ -18,13 +19,18 @@ const credits = (n) => `${n.toLocaleString('en')} cr`;
 const ROOK = '<svg viewBox="0 0 42 48" fill="#fff" aria-hidden="true"><path d="M5 3h8v6h5V3h6v6h5V3h8v14l-6 5v13l5 5v5H6v-5l5-5V22l-6-5z"/></svg>';
 const press = (act, value, on, inner, cls = '') => `<button class="${cls}" data-act="${act}" data-v="${esc(value)}" aria-pressed="${on}">${inner}</button>`;
 
-const MODES = [['stage', 'Stage'], ['rally', 'Rally'], ['drift', 'Drift']];
+const MODES = [['stage', 'Stage'], ['drift', 'Drift']];
 const DUELS = [['race', 'Race'], ['drift', 'Drift']];
 const FULL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
 
+const THREE = '<svg class="three" viewBox="0 0 30 30" aria-hidden="true"><path d="M6 23 15 8l9 15"/><circle cx="6" cy="23" r="4"/><circle cx="15" cy="8" r="4"/><circle cx="24" cy="23" r="4"/></svg>';
+
+/** On a result it also says the player's rank, once the run has been sent. */
+const boardButton = (board) => (hasBoards() ? `<button class="go plain" data-act="board" data-v="${board}" id="board">Leaderboard</button>` : '');
+
 const tabs = (act, list, on) => `<div class="modes" style="--n:${list.length}">${list.map(([id, name]) => press(act, id, id === on, name)).join('')}</div>`;
 
-/** The five regions and the three stages of the one that is open. */
+/** The five regions, and the three stages and the rally of the one that is open. */
 function stageList({ mode, region, stage }) {
   const drift = mode === 'drift';
   const duel = mode === 'duel';
@@ -36,18 +42,16 @@ function stageList({ mode, region, stage }) {
     return `${medal(best?.medal)}<b>${esc(s.name)}</b><time>${drift ? formatScore(best?.score ?? 0) : formatTime(best?.time)}</time>`;
   };
   return `<div class="regions">${REGION_IDS.map((r) => press('region', r, r === region, `<span>${REGIONS[r].name}</span>${dots(r)}`)).join('')}</div>
-    <div class="stages">${regionStages(region).map((s) => press(rally ? 'none' : 'pick', s.id, rally || s.id === stage.id, row(s), duel ? 'stage plain' : 'stage')).join('')}</div>`;
+    <div class="stages">${regionStages(region).map((s) => press('pick', s.id, !rally && s.id === stage.id, row(s), duel ? 'stage plain' : 'stage')).join('')}${drift || duel ? '' : press('mode', 'rally', rally, `${THREE}<b>${REGIONS[region].name} rally <small>all three</small></b><time>${formatTime(save.rallies[region])}</time>`, 'stage rally')}</div>`;
 }
 
 export function menuScreen(game) {
-  const { mode, region } = game;
+  const { mode } = game;
   if (mode === 'duel') return multiScreen(game);
-  let note = '';
-  if (mode === 'rally') note = `All three stages back to back on one clock. ${save.rallies[region] ? `Your best is ${formatTime(save.rallies[region])}.` : 'No time set yet.'}`;
-  if (mode === 'drift') note = 'Points for sliding, more for each slide you link, and a bonus for a quick time.';
+  const note = mode === 'drift' ? 'Points for sliding, more for each slide you link, and a bonus for a quick time.' : '';
   return `<div class="menu"><section class="side">
       <div class="brand">${ROOK}<h1>Rook Rally</h1>${touchy() && document.fullscreenEnabled ? `<button class="full" data-act="fullscreen" aria-label="Full screen">${FULL}</button>` : ''}</div>
-      ${tabs('mode', MODES, mode)}
+      ${tabs('mode', MODES, mode === 'rally' ? 'stage' : mode)}
       ${stageList(game)}
       ${note ? `<p class="note">${note}</p>` : ''}
       <div class="foot"><div class="purse"><span><b>${credits(save.credits)}</b></span><span><b>${medalPoints()}</b> of ${MAX_POINTS} medal points</span></div>
@@ -72,18 +76,21 @@ function multiScreen(game) {
 }
 
 export function brief({ mode, duel, region, stage, track, par }) {
-  if (!track) return `<header><h2>${esc(stage.name)}</h2><span>Building the road…</span></header>`;
   const rally = mode === 'rally';
   const drift = mode === 'drift';
+  const title = rally ? `${REGIONS[region].name} rally` : esc(stage.name);
+  if (!track) return `<header><h2>${title}</h2><span>Building the road…</span></header>`;
   const best = bestFor(stage, drift)?.medal;
   const t = drift ? driftTargets(track, par) : medalTimes(par);
   const targets = `<div class="targets">${MEDALS.map((m) => `<div class="${best && MEDALS.indexOf(best) >= MEDALS.indexOf(m) ? 'got' : ''}">${medal(m)}${drift ? formatScore(t[m]) : formatTime(t[m], 1)}</div>`).join('')}</div>`;
   const go = { rally: 'Start rally', drift: 'Start drifting', duel: duel === 'drift' ? 'Start drift duel' : 'Start duel' }[mode] ?? 'Start';
-  return `<header><h2>${rally ? `${REGIONS[region].name} rally` : esc(stage.name)}</h2>
-      <span>${rally ? `Starts with ${esc(stage.name)}` : `${REGIONS[stage.region].name}, ${REGIONS[stage.region].surface.toLowerCase()}`}, ${(track.length / 1000).toFixed(1)} km</span></header>
+  const legs = regionStages(region);
+  const km = rally ? legs.reduce((sum, s) => sum + s.km, 0) : track.length / 1000;
+  return `<header><h2>${title}</h2>
+      <span>${rally ? 'Three stages' : `${REGIONS[stage.region].name}, ${REGIONS[stage.region].surface.toLowerCase()}`}, ${km.toFixed(1)} km</span></header>
     ${routeMap(track)}
-    ${mode === 'duel' || rally ? '' : targets}
-    <div class="row"><button class="go" data-act="start" data-main>${go}</button>${globalThis.Scores?.ready && mode !== 'duel' ? '<button class="go plain" data-act="board">Leaderboard</button>' : ''}</div>
+    ${rally ? `<p class="about">${esc(legs[0].name)}, then ${esc(legs[1].name)} and ${esc(legs[2].name)}, on one clock.</p>` : mode === 'duel' ? '' : targets}
+    <div class="row"><button class="go" data-act="start" data-main>${go}</button>${mode === 'duel' ? '' : boardButton(rally ? rallyBoard(region) : drift ? driftBoard(stage.id) : stage.id)}</div>
     ${mode === 'duel' ? '' : '<p class="keys">Arrow keys or W A S D to drive, Space for the handbrake, R to reset, C for the camera.</p>'}`;
 }
 
@@ -186,12 +193,10 @@ function penaltyLines(r) {
 }
 const payLines = (pay) => pay.map(([n, c]) => `<div><span>${n}</span><b>+${c}</b></div>`).join('') + `<div class="sum"><span>Credits</span><span>+${pay.reduce((s, p) => s + p[1], 0)}</span></div>`;
 
-/** Says the player's rank once the run has been sent. */
-const BOARD = '<button class="go plain" data-act="board" id="board">Leaderboard</button>';
 /** The buttons under a finished run. */
 const onward = (next) => `<button class="go" data-act="restart" data-main>Drive again</button><div class="row">${next ? `<button class="go plain" data-act="next">Next: ${esc(next.name)}</button>` : ''}<button class="go plain" data-act="menu">Menu</button></div>`;
 
-export function driftScreen({ stage, run, result, targets, pay, next, board }) {
+export function driftScreen({ stage, run, result, targets, pay, next }) {
   const rank = result.medal ? MEDALS.indexOf(result.medal) : -1;
   const aim = MEDALS[rank + 1];
   const diff = result.previous !== null ? run.score - result.previous : null;
@@ -201,11 +206,11 @@ export function driftScreen({ stage, run, result, targets, pay, next, board }) {
     <div class="big">${formatScore(run.score)}${diff !== null ? `<small class="${diff > 0 ? 'good' : 'bad'}">${diff < 0 ? '\u2212' : '+'}${formatScore(Math.abs(diff))}</small>` : ''}</div>
     <div class="lines"><div><span>Drift, best chain ${formatScore(run.best)}</span><b>${formatScore(run.drift)}</b></div><div><span>${under}</span><b>+${formatScore(run.bonus)}</b></div></div>
     <div class="targets">${MEDALS.map((m, i) => `<div class="${i <= rank ? '' : 'got'}">${medal(m)}${formatScore(targets[m])}</div>`).join('')}</div>
-    ${board ? BOARD : ''}</div>
+    ${boardButton(driftBoard(stage.id))}</div>
     <div class="col"><div class="lines">${payLines(pay)}</div>${onward(next)}</div></div></div>`;
 }
 
-export function resultScreen({ stage, rules, result, par, pay, rally, next, board }) {
+export function resultScreen({ stage, rules, result, par, pay, rally, next }) {
   const t = medalTimes(par);
   const rank = result.medal ? MEDALS.indexOf(result.medal) : -1;
   const aim = MEDALS[rank + 1];
@@ -218,7 +223,7 @@ export function resultScreen({ stage, rules, result, par, pay, rally, next, boar
     <div class="big">${formatTime(rules.total)}${diff !== null ? `<small class="${diff < 0 ? 'good' : 'bad'}">${formatGap(diff)}</small>` : ''}</div>
     ${penaltyLines(rules) ? `<div class="lines">${penaltyLines(rules)}</div>` : ''}
     <div class="targets">${MEDALS.map((m, i) => `<div class="${i <= rank ? '' : 'got'}">${medal(m)}${formatTime(t[m], 1)}</div>`).join('')}</div>
-    ${board ? BOARD : ''}</div>
+    ${boardButton(stage.id)}</div>
     <div class="col"><div class="lines">${payLines(pay)}</div>
     ${rally ? `<div class="lines"><div class="sum"><span>Rally clock after ${rally.driven} of 3</span><span>${formatTime(rally.total)}</span></div></div>` : ''}
     ${buttons}</div></div></div>`;
@@ -228,7 +233,8 @@ export function rallyScreen({ region, legs, total, result, pay }) {
   const diff = result.previous !== null ? total - result.previous : null;
   return `<div class="over"><div class="card result"><div class="col"><header><div><h2>${REGIONS[region].name} rally</h2><p>${result.pb ? 'Best combined time' : 'Rally finished'}</p></div></header>
     <div class="big">${formatTime(total)}${diff !== null ? `<small class="${diff < 0 ? 'good' : 'bad'}">${formatGap(diff)}</small>` : ''}</div>
-    <div class="lines">${legs.map((l) => `<div><span>${esc(l.name)}</span><b>${formatTime(l.time)}</b></div>`).join('')}</div></div><div class="col"><div class="lines">${payLines(pay)}</div>
+    <div class="lines">${legs.map((l) => `<div><span>${esc(l.name)}</span><b>${formatTime(l.time)}</b></div>`).join('')}</div>
+    ${boardButton(rallyBoard(region))}</div><div class="col"><div class="lines">${payLines(pay)}</div>
     <button class="go" data-act="restart" data-main>Drive it again</button><button class="go plain" data-act="menu">Menu</button></div></div></div>`;
 }
 

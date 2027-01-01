@@ -74,7 +74,7 @@ const OLD_KEY = 'rook-rally-save-v1';
 const fresh = () => ({
   best: {}, // stage id -> { time, medal, road }: road as in track.js, 1 if missing
   drift: {}, // stage id -> { score, medal, road }
-  driftSent: false, // drift bests from before the drift leaderboard have been sent
+  pastSent: false, // drift scores and rallies from before they had leaderboards have been sent
   rallies: {}, // region -> best combined time
   credits: 0,
   levels: { engine: 0, tyres: 0, brakes: 0, suspension: 0 },

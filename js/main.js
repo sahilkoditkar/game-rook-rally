@@ -22,6 +22,7 @@ import { Audio } from './audio.js';
 import { Hud } from './hud.js';
 import { ChaseCam, ShowCam } from './camera.js';
 import { DriftScore, driftResult, driftTargets } from './drift.js';
+import { driftBoard, rallyBoard, openBoard, sendScore, sendPast } from './board.js';
 import { clamp } from './util.js';
 import * as ui from './ui.js';
 
@@ -77,7 +78,7 @@ scene.add(puffs.points);
 
 const game = {
   screen: 'boot', // boot, menu, garage, settings, countdown, race, finish
-  mode: 'stage', // stage, rally, drift, duel
+  mode: 'stage', // stage, rally (the last bar under Stage), drift, duel
   solo: 'stage', // the mode to come back to from Multiplayer
   duel: 'race', // race, drift
   region: 'forest',
@@ -436,8 +437,8 @@ function finishRace() {
     const pay = payFor({ result, clean: rules.clean });
     bank(pay);
     audio.finish(!!result.gained || result.pb);
-    show(ui.driftScreen({ stage, run: scores[0], result, targets, pay, next, board: window.Scores?.ready }));
-    sendScore(driftBoard(stage.id), scores[0].score);
+    show(ui.driftScreen({ stage, run: scores[0], result, targets, pay, next }));
+    sendRun(driftBoard(stage.id), scores[0].score);
     return;
   }
   const result = recordRun(stage, rules.total, par);
@@ -452,33 +453,15 @@ function finishRace() {
     rally = { driven: r.legs.length, total: r.legs.reduce((s, l) => s + l.time, 0), done: r.legs.length === stages.length, nextName: stages[r.legs.length]?.name };
   }
   audio.finish(!!result.gained || result.pb);
-  show(ui.resultScreen({ stage, rules, result, par, pay, rally, next, track, board: window.Scores?.ready }));
-  sendScore(stage.id, rules.total * 1000);
+  show(ui.resultScreen({ stage, rules, result, par, pay, rally, next, track }));
+  sendRun(stage.id, rules.total * 1000);
 }
 
-// The leaderboard is optional: window.Scores is missing when the game runs anywhere else.
-// Each stage has two boards: times in milliseconds, and drift points.
-const driftBoard = (id) => `${id}-drift`;
-
-async function sendScore(board, value) {
-  if (!window.Scores?.ready) return;
+/** Send a finished run, and put the player's rank on the button once it is known. */
+async function sendRun(board, value) {
   const button = $('#board');
-  const result = await window.Scores.submit('rook-rally', value, board);
-  if (result.ok) button.textContent = `Leaderboard: #${result.rank}`;
-}
-
-/** Bests from before the leaderboard. Each browser sends them once. */
-async function sendPast() {
-  if (!window.Scores?.ready) return;
-  const times = Object.entries(save.best).map(([id, best]) => [id, best.time * 1000]);
-  window.Scores.addPast('rook-rally', Object.fromEntries(times));
-  // addPast works once per game and times have used it, so drift keeps its own note.
-  if (save.driftSent) return;
-  const boards = await window.Scores.boards();
-  if (!boards?.some((b) => b.game === 'rook-rally' && b.board === driftBoard(STAGES[0].id))) return; // not open yet: try next visit
-  save.driftSent = true;
-  persist();
-  for (const [id, { score }] of Object.entries(save.drift)) if (score > 0) await window.Scores.submit('rook-rally', score, driftBoard(id));
+  const rank = await sendScore(board, value);
+  if (rank) button.textContent = `Leaderboard: #${rank}`;
 }
 
 function rallyNext() {
@@ -491,6 +474,7 @@ function rallyNext() {
   bank(pay);
   audio.finish(result.pb);
   show(ui.rallyScreen({ region: r.region, legs: r.legs, total, result, pay }));
+  sendRun(rallyBoard(r.region), total * 1000);
 }
 
 function setPause(on) {
@@ -523,9 +507,7 @@ const redrawKeepingPlace = (html) => {
 
 const actions = {
   none() {},
-  board() {
-    window.Scores.open('rook-rally', game.mode === 'drift' ? driftBoard(game.stage.id) : game.stage.id);
-  },
+  board: openBoard,
   mode(v) {
     game.mode = v;
     openMenu();
@@ -548,6 +530,7 @@ const actions = {
     openMenu();
   },
   pick(v) {
+    if (game.mode === 'rally') game.mode = 'stage';
     game.pick = { ...game.pick, [game.region]: v };
     openMenu();
   },
